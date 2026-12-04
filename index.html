@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>冬墨</title>
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<div class="app">
+  <aside class="nav" id="nav">
+    <div class="nav__brand">冬墨</div>
+    <nav class="nav__list" id="nav-list"></nav>
+    <div class="nav__foot">
+      <button class="nav__more" id="btn-settings" type="button" title="设置与备份" aria-label="设置与备份">···</button>
+    </div>
+  </aside>
+
+  <main class="content" id="content">
+    <section class="page" data-page="home"></section>
+    <section class="page" data-page="courses"></section>
+    <section class="page" data-page="today"></section>
+    <section class="page" data-page="fitness"></section>
+  </main>
+</div>
+
+<div id="banner-root"></div>
+<div id="toast-root"></div>
+<div id="undo-root"></div>
+
+<script src="js/util.js"></script>
+<script src="js/store.js"></script>
+<script src="js/logic.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/seed.js"></script>
+<script src="js/page-home.js"></script>
+<script src="js/page-courses.js"></script>
+<script src="js/page-today.js"></script>
+<script src="js/page-fitness.js"></script>
+<script src="js/settings.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

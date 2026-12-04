@@ -1,0 +1,548 @@
+/* 冬墨 · 健身
+ * 四个子视图：今日训练 / 训练计划 / 打卡记录 / 身体数据。
+ * 计算全部走 DM.logic，本文件只负责渲染与交互。
+ */
+(function (root) {
+  'use strict';
+  var DM = root.DM;
+  var U = DM.util;
+  var icon = function (n) { return DM.ui.icon(n); };
+
+  DM.page = DM.page || {};
+
+  var host = null;
+  var tab = 'today';
+  var draft = null;          // 未提交的今日打卡草稿
+  var partialOk = false;     // 部分勾选时是否已提示过一次
+  var bodyRange = 30;        // 30 / 90 / 0(全部)
+
+  function fitness() { return DM.store.get('fitness'); }
+  function bodyData() { return DM.store.get('body'); }
+  function isBlankPlan(f) {
+    for (var d = 1; d <= 7; d++) {
+      if (DM.logic.dayPlan(f, d).exercises.length) return false;
+    }
+    return true;
+  }
+
+  /* ---------------- 草稿 ---------------- */
+
+  function ensureDraft() {
+    var today = U.todayStr();
+    if (draft && draft.date === today) return draft;
+    var w = DM.logic.todayWorkout(fitness(), new Date());
+    draft = {
+      date: today,
+      label: w.label,
+      exercises: w.exercises.map(function (e) {
+        return { name: e.name, sets: e.sets, reps: e.reps, done: false, weight: null };
+      })
+    };
+    partialOk = false;
+    return draft;
+  }
+
+  /* ---------------- 模板：外壳 ---------------- */
+
+  function tplHead() {
+    return '<div class="page__head">' +
+      '<h1 class="page__title">健身</h1>' +
+      '<span class="page__sub" id="fit-sub">' + tplStatLine() + '</span>' +
+      '</div>';
+  }
+
+  function tplStatLine() {
+    var now = new Date();
+    var n = DM.logic.countInWeek(fitness().logs, now);
+    var since = DM.logic.daysSinceLast(fitness().logs, now);
+    var parts = ['本周 ' + n + ' 次'];
+    if (since === 0) parts.push('今天练过');
+    else if (since != null) parts.push('距上次 ' + since + ' 天');
+    return parts.join(' · ');
+  }
+
+  function tplTabs() {
+    var items = [
+      ['today', '今日训练'],
+      ['plan', '训练计划'],
+      ['logs', '打卡记录'],
+      ['body', '身体数据']
+    ];
+    return '<div class="tabs">' + items.map(function (it) {
+      return '<button type="button" class="tab' + (tab === it[0] ? ' is-active' : '') +
+        '" data-tab="' + it[0] + '">' + it[1] + '</button>';
+    }).join('') + '</div>';
+  }
+
+  /* ---------------- 今日训练 ---------------- */
+
+  function tplToday() {
+    var now = new Date();
+    var f = fitness();
+    var today = U.todayStr();
+    var todays = DM.logic.logsOn(f.logs, today);
+
+    if (todays.length) {
+      var l = todays[todays.length - 1];
+      return '<div class="fit-card">' +
+        '<div class="fit-card__head"><b>今天已经练完了</b>' +
+        '<span class="tag tag--ok">' + U.esc(l.label || '训练') + '</span></div>' +
+        '<div class="fit-card__body"><p class="dim">' + l.exercises.length + ' 个动作' +
+        (l.minutes ? ' · ' + l.minutes + ' 分钟' : '') + (l.note ? ' · ' + U.esc(l.note) : '') + '</p></div>' +
+        '<div class="fit-card__foot"><button class="btn" type="button" data-act="go-logs">查看记录</button></div>' +
+        '</div>';
+    }
+
+    if (isBlankPlan(f)) {
+      return '<div class="fit-card"><div class="empty">还没有训练计划。<br>先定一周练什么，或者从范例改。</div>' +
+        '<div class="fit-card__foot"><button class="btn btn--primary" type="button" data-act="use-demo">用范例开始</button></div></div>';
+    }
+
+    var w = DM.logic.todayWorkout(f, now);
+    if (w.rest) {
+      return '<div class="fit-card"><div class="empty">今天是休息日。<br>本周已练 ' +
+        DM.logic.countInWeek(f.logs, now) + ' 次。</div></div>';
+    }
+
+    var d = ensureDraft();
+    var rows = d.exercises.map(function (e, i) {
+      return '<div class="ex" data-i="' + i + '">' +
+        '<button type="button" class="ex__check' + (e.done ? ' is-on' : '') + '" data-act="ex-toggle">' +
+        icon(e.done ? 'check-circle' : 'circle') + '</button>' +
+        '<div class="ex__main"><div class="ex__name">' + U.esc(e.name) + '</div>' +
+        '<div class="ex__meta">' + e.sets + ' 组 × ' + U.esc(e.reps) + '</div></div>' +
+        '<input class="ex__weight" type="number" step="0.5" min="0" max="999" ' +
+        'inputmode="decimal" placeholder="kg" data-act="weight" value="' +
+        (e.weight == null ? '' : e.weight) + '">' +
+        '</div>';
+    }).join('');
+
+    var doneCount = d.exercises.filter(function (e) { return e.done; }).length;
+
+    return '<div class="fit-card">' +
+      '<div class="fit-card__head"><b>今天 · ' + U.weekdayCN(now) + '</b>' +
+      '<span class="tag">' + U.esc(w.label || '训练') + '</span>' +
+      '<span class="dim">' + doneCount + ' / ' + d.exercises.length + '</span></div>' +
+      '<div class="fit-card__body">' + rows +
+      '<label class="field" style="margin-top:10px"><span class="field__label">备注</span>' +
+      '<input class="input" id="fit-note" maxlength="100" placeholder="重量、感觉、哪里不舒服…"></label>' +
+      '</div>' +
+      '<div class="fit-card__foot"><button class="btn btn--primary" type="button" data-act="finish">完成今天的训练</button></div>' +
+      '</div>';
+  }
+
+  /* ---------------- 训练计划 ---------------- */
+
+  function tplPlan() {
+    var f = fitness();
+    var rows = '';
+    for (var d = 1; d <= 7; d++) {
+      var day = DM.logic.dayPlan(f, d);
+      var isToday = DM.logic.dayIndex(new Date()) === d;
+      rows += '<div class="pday' + (isToday ? ' is-today' : '') + '" data-day="' + d + '">' +
+        '<span class="pday__day">' + U.WEEK_CN[d % 7] + '</span>' +
+        '<span class="pday__label">' + (day.rest ? '休息' : U.esc(day.label || '训练')) + '</span>' +
+        '<span class="pday__meta">' + (day.rest ? '' : day.exercises.length + ' 个动作') + '</span>' +
+        '<button class="btn btn--sm" type="button" data-act="edit-day">编辑</button>' +
+        '</div>';
+    }
+    return '<div class="fit-card"><div class="fit-card__body">' + rows + '</div></div>';
+  }
+
+  function openDayEditor(dayIdx) {
+    var f = fitness();
+    var day = DM.logic.dayPlan(f, dayIdx);
+    var ex = day.exercises.map(function (e) {
+      return { name: e.name, sets: e.sets, reps: e.reps };
+    });
+
+    function exRow(e, i) {
+      return '<div class="exrow" data-i="' + i + '">' +
+        '<input class="input exrow__name" maxlength="20" placeholder="动作名" value="' + U.esc(e.name) + '">' +
+        '<input class="input exrow__sets" type="number" min="1" max="20" value="' + e.sets + '">' +
+        '<input class="input exrow__reps" maxlength="12" placeholder="次数" value="' + U.esc(e.reps) + '">' +
+        '<button type="button" class="icon-btn" data-act="del-ex">' + icon('trash') + '</button>' +
+        '</div>';
+    }
+
+    var body = '<div class="field"><label class="field__label" for="dlabel">部位 / 主题</label>' +
+      '<input class="input" id="dlabel" maxlength="10" value="' + U.esc(day.label) + '" placeholder="例如 推、拉、腿"></div>' +
+      '<label class="check" style="margin-bottom:12px">' +
+      '<input type="checkbox" id="drest"' + (day.rest ? ' checked' : '') + '> 这天休息</label>' +
+      '<div class="field"><span class="field__label">动作</span>' +
+      '<div id="exlist">' + ex.map(exRow).join('') + '</div>' +
+      '<button type="button" class="btn btn--sm" data-act="add-ex" style="margin-top:8px">' + icon('plus') + '添加动作</button>' +
+      '</div>';
+
+    var foot = '<button class="btn btn--ghost" type="button" data-act="cancel">取消</button>' +
+      '<button class="btn btn--primary" type="button" data-act="save-day">保存</button>';
+
+    var aside = DM.ui.openDrawer({
+      title: U.WEEK_CN[dayIdx % 7] + ' · 训练计划',
+      body: body,
+      footer: foot
+    });
+
+    aside.addEventListener('click', function (e) {
+      if (e.target.closest('[data-act="add-ex"]')) {
+        var list = aside.querySelector('#exlist');
+        var div = document.createElement('div');
+        div.className = 'exrow';
+        div.innerHTML = '<input class="input exrow__name" maxlength="20" placeholder="动作名">' +
+          '<input class="input exrow__sets" type="number" min="1" max="20" value="3">' +
+          '<input class="input exrow__reps" maxlength="12" placeholder="次数" value="10">' +
+          '<button type="button" class="icon-btn" data-act="del-ex">' + icon('trash') + '</button>';
+        list.appendChild(div);
+        return;
+      }
+      if (e.target.closest('[data-act="del-ex"]')) {
+        var row = e.target.closest('.exrow');
+        if (row) row.parentNode.removeChild(row);
+        return;
+      }
+      if (e.target.closest('[data-act="cancel"]')) { DM.ui.closeDrawer(); return; }
+      if (!e.target.closest('[data-act="save-day"]')) return;
+
+      var name = (aside.querySelector('#dlabel').value || '').trim();
+      var rest = aside.querySelector('#drest').checked;
+      var rowsEl = aside.querySelectorAll('.exrow');
+      var list = [];
+      for (var i = 0; i < rowsEl.length; i++) {
+        var n = (rowsEl[i].querySelector('.exrow__name').value || '').trim();
+        if (!n) continue;
+        list.push({
+          name: n.slice(0, 20),
+          sets: U.clamp(parseInt(rowsEl[i].querySelector('.exrow__sets').value, 10) || 3, 1, 20),
+          reps: (rowsEl[i].querySelector('.exrow__reps').value || '10').trim().slice(0, 12) || '10'
+        });
+      }
+      if (!rest && !list.length) { DM.ui.toast('不是休息日的话，至少加一个动作'); return; }
+
+      fitness().weekPlan[dayIdx] = {
+        label: name.slice(0, 10),
+        rest: rest || !list.length,
+        exercises: list
+      };
+      DM.store.save('fitness');
+      draft = null;
+      DM.ui.closeDrawer();
+      render();
+      DM.ui.toast('已保存');
+    });
+  }
+
+  /* ---------------- 打卡记录 ---------------- */
+
+  function tplLogs() {
+    var logs = fitness().logs.slice().sort(function (a, b) {
+      return String(b.date).localeCompare(String(a.date));
+    });
+    if (!logs.length) {
+      return '<div class="fit-card"><div class="empty">还没有记录。练完一次就有了。</div></div>';
+    }
+
+    var rows = logs.map(function (l) {
+      var dt = U.parseDate(l.date);
+      var detail = l.exercises.map(function (e) {
+        return '<div class="logex"><span>' + U.esc(e.name) + '</span>' +
+          '<span class="dim">' + e.sets + '×' + U.esc(e.reps) + '</span>' +
+          '<span>' + (e.weight == null ? '—' : e.weight + ' kg') + '</span>' +
+          (e.done ? '<span class="tag tag--ok">已做</span>' : '<span class="tag">未做</span>') +
+          '</div>';
+      }).join('');
+
+      return '<details class="log">' +
+        '<summary class="log__head">' +
+        '<b>' + U.esc(l.date.slice(5).replace('-', '/')) + '</b>' +
+        '<span class="dim">' + U.weekdayCN(dt) + '</span>' +
+        '<span>' + U.esc(l.label || '训练') + '</span>' +
+        '<span class="dim">' + l.exercises.length + ' 个动作</span>' +
+        (l.minutes ? '<span class="dim">' + l.minutes + ' 分钟</span>' : '') +
+        '</summary>' +
+        '<div class="log__body">' + detail +
+        (l.note ? '<p class="dim" style="margin-top:8px">' + U.esc(l.note) + '</p>' : '') +
+        '</div></details>';
+    }).join('');
+
+    var now = new Date();
+    return '<div class="fit-card"><div class="fit-card__body">' + rows + '</div>' +
+      '<div class="fit-card__foot"><span class="dim">' + tplStatLine() + '</span></div></div>';
+  }
+
+  /* ---------------- 身体数据 ---------------- */
+
+  function tplBody() {
+    var list = bodyData();
+    var last = DM.logic.bodyLast(list);
+    var delta = DM.logic.bodyDelta(list);
+    var series = DM.logic.bodySeries(list, bodyRange, new Date());
+    var g = DM.logic.chartPath(series, 600, 160, 20);
+
+    var head;
+    if (!last) {
+      head = '<div class="empty">还没记过体重，记一次就有曲线了。</div>';
+    } else {
+      var arrow = delta == null ? '' : (delta > 0 ? ' ↑' : (delta < 0 ? ' ↓' : ' —'));
+      var arrowCls = delta == null ? 'dim' : (delta > 0 ? 'is-up' : (delta < 0 ? 'is-down' : 'dim'));
+      head = '<div class="bignum">' +
+        '<b>' + last.weight.toFixed(1) + '</b><span class="unit">kg</span>' +
+        '<span class="' + arrowCls + '">' + (delta == null ? '' : Math.abs(delta).toFixed(1) + arrow) + '</span>' +
+        '<span class="dim">上次 ' + last.date.slice(5).replace('-', '/') + '</span>' +
+        '</div>';
+    }
+
+    var svg = '';
+    if (series.length) {
+      var path = '<path d="' + g.line + '" fill="none" stroke="currentColor" stroke-width="2" ' +
+        'vector-effect="non-scaling-stroke" stroke-linejoin="round" stroke-linecap="round"/>';
+      var dots = g.dots.map(function (d) {
+        return '<circle cx="' + d.x + '" cy="' + d.y + '" r="3" ' +
+          'fill="currentColor" stroke="none" vector-effect="non-scaling-stroke"/>';
+      }).join('');
+      svg = '<svg class="chart" viewBox="0 0 600 160" preserveAspectRatio="none" role="img" aria-label="体重曲线">' +
+        path + dots + '</svg>';
+    }
+
+    var ranges = [[30, '近 30 天'], [90, '近 90 天'], [0, '全部']].map(function (r) {
+      return '<button type="button" class="btn btn--sm' + (bodyRange === r[0] ? ' is-on' : '') +
+        '" data-range="' + r[0] + '">' + r[1] + '</button>';
+    }).join('');
+
+    var extras = '';
+    if (last) {
+      var bits = [];
+      if (last.bodyFat != null) bits.push('体脂 ' + last.bodyFat + '%');
+      if (last.chest != null) bits.push('胸围 ' + last.chest);
+      if (last.waist != null) bits.push('腰围 ' + last.waist);
+      if (last.arm != null) bits.push('臂围 ' + last.arm);
+      if (bits.length) extras = '<p class="dim" style="margin-top:8px">' + bits.join(' · ') + '</p>';
+    }
+
+    return '<div class="fit-card">' +
+      '<div class="fit-card__head"><b>体重</b>' +
+      '<button class="btn btn--sm" type="button" data-act="add-body">' + icon('plus') + '记录一次</button></div>' +
+      '<div class="fit-card__body">' + head + svg +
+      '<div class="chart-range">' + ranges + '</div>' + extras +
+      '</div></div>';
+  }
+
+  function openBodyForm() {
+    var last = DM.logic.bodyLast(bodyData());
+    var today = U.todayStr();
+    var existing = null;
+    for (var i = 0; i < bodyData().length; i++) {
+      if (bodyData()[i].date === today) { existing = bodyData()[i]; break; }
+    }
+    var v = existing || last || {};
+
+    var body = '<div class="row">' +
+      '<div class="field"><label class="field__label" for="bdate">日期</label>' +
+      '<input class="input" type="date" id="bdate" value="' + today + '"></div>' +
+      '<div class="field"><label class="field__label" for="bweight">体重 (kg)</label>' +
+      '<input class="input" type="number" step="0.1" id="bweight" value="' +
+      (v.weight != null ? v.weight : '') + '" placeholder="68.4"></div>' +
+      '</div>' +
+      '<div class="row">' +
+      '<div class="field"><label class="field__label" for="bfat">体脂 (%)</label>' +
+      '<input class="input" type="number" step="0.1" id="bfat" value="' +
+      (v.bodyFat != null ? v.bodyFat : '') + '"></div>' +
+      '<div class="field"><label class="field__label" for="bchest">胸围</label>' +
+      '<input class="input" type="number" step="0.1" id="bchest" value="' +
+      (v.chest != null ? v.chest : '') + '"></div>' +
+      '</div>' +
+      '<div class="row">' +
+      '<div class="field"><label class="field__label" for="bwaist">腰围</label>' +
+      '<input class="input" type="number" step="0.1" id="bwaist" value="' +
+      (v.waist != null ? v.waist : '') + '"></div>' +
+      '<div class="field"><label class="field__label" for="barm">臂围</label>' +
+      '<input class="input" type="number" step="0.1" id="barm" value="' +
+      (v.arm != null ? v.arm : '') + '"></div>' +
+      '</div>' +
+      '<div class="field"><label class="field__label" for="bnote">备注</label>' +
+      '<input class="input" id="bnote" maxlength="50" value="' + U.esc(v.note || '') + '"></div>';
+
+    var foot = '<button class="btn btn--ghost" type="button" data-act="cancel">取消</button>' +
+      '<button class="btn btn--primary" type="button" data-act="save-body">保存</button>';
+
+    var box = DM.ui.openModal({ title: '记录体重', body: body, footer: foot });
+
+    box.addEventListener('click', function (e) {
+      if (e.target.closest('[data-act="cancel"]')) { DM.ui.closeModal(); return; }
+      if (!e.target.closest('[data-act="save-body"]')) return;
+
+      var date = box.querySelector('#bdate').value || today;
+      var w = parseFloat(box.querySelector('#bweight').value);
+      if (!isFinite(w) || w <= 0) { DM.ui.toast('体重填一个正数'); return; }
+
+      function num(sel) {
+        var v = parseFloat(box.querySelector(sel).value);
+        return isFinite(v) ? Math.round(v * 10) / 10 : null;
+      }
+
+      var item = {
+        id: U.uid('b'),
+        date: date,
+        weight: Math.round(w * 10) / 10,
+        bodyFat: num('#bfat'),
+        chest: num('#bchest'),
+        waist: num('#bwaist'),
+        arm: num('#barm'),
+        note: (box.querySelector('#bnote').value || '').trim().slice(0, 50)
+      };
+
+      var list = bodyData();
+      var idx = -1;
+      for (var i = 0; i < list.length; i++) if (list[i].date === date) { idx = i; break; }
+      if (idx >= 0) { item.id = list[idx].id; list[idx] = item; }
+      else list.push(item);
+
+      DM.store.save('body');
+      DM.ui.closeModal();
+      render();
+      DM.ui.toast(idx >= 0 ? '已更新今天的记录' : '已记录');
+    });
+  }
+
+  /* ---------------- 打卡动作 ---------------- */
+
+  function finishWorkout() {
+    var d = ensureDraft();
+    var unchecked = d.exercises.filter(function (e) { return !e.done; }).length;
+
+    if (unchecked > 0 && !partialOk) {
+      partialOk = true;
+      DM.ui.toast('还有 ' + unchecked + ' 个没勾，再点一次仍然记录');
+      return;
+    }
+
+    var noteEl = host.querySelector('#fit-note');
+    var now = new Date();
+    var log = {
+      id: U.uid('l'),
+      date: d.date,
+      weekday: DM.logic.dayIndex(now),
+      label: d.label || DM.logic.todayWorkout(fitness(), now).label,
+      exercises: d.exercises.map(function (e) {
+        return { name: e.name, sets: e.sets, reps: e.reps, done: !!e.done, weight: e.weight };
+      }),
+      minutes: null,
+      note: noteEl ? String(noteEl.value || '').trim().slice(0, 100) : '',
+      completedAt: U.nowIso()
+    };
+
+    fitness().logs.push(log);
+    DM.store.save('fitness');
+    draft = null;
+    partialOk = false;
+    render();
+    DM.ui.toast('记下了，今天练完');
+  }
+
+  function useDemo() {
+    var demo = {
+      1: { label: '推', rest: false, exercises: [
+        { name: '卧推', sets: 4, reps: '8' },
+        { name: '上斜哑铃卧推', sets: 3, reps: '10' },
+        { name: '侧平举', sets: 3, reps: '15' },
+        { name: '三头下压', sets: 3, reps: '12' }
+      ] },
+      3: { label: '拉', rest: false, exercises: [
+        { name: '引体向上', sets: 4, reps: '6' },
+        { name: '杠铃划船', sets: 4, reps: '8' },
+        { name: '面拉', sets: 3, reps: '15' },
+        { name: '弯举', sets: 3, reps: '12' }
+      ] },
+      4: { label: '腿', rest: false, exercises: [
+        { name: '深蹲', sets: 4, reps: '8' },
+        { name: '腿举', sets: 3, reps: '12' },
+        { name: '罗马尼亚硬拉', sets: 3, reps: '10' },
+        { name: '提踵', sets: 3, reps: '15' }
+      ] }
+    };
+    var f = fitness();
+    Object.keys(demo).forEach(function (k) { f.weekPlan[k] = demo[k]; });
+    DM.store.save('fitness');
+    draft = null;
+    DM.ui.toast('范例已写入，可以自己改');
+    render();
+  }
+
+  /* ---------------- 渲染 ---------------- */
+
+  function renderTab() {
+    if (tab === 'today') return tplToday();
+    if (tab === 'plan') return tplPlan();
+    if (tab === 'logs') return tplLogs();
+    return tplBody();
+  }
+
+  function render() {
+    if (!host) return;
+    host.innerHTML = tplHead() + tplTabs() + '<div class="fit-body">' + renderTab() + '</div>';
+  }
+
+  /* ---------------- 生命周期 ---------------- */
+
+  function mount(el) {
+    host = el;
+    if (el.__dmFitnessBound) return;
+    el.__dmFitnessBound = true;
+
+    el.addEventListener('click', function (e) {
+      var tabBtn = e.target.closest('[data-tab]');
+      if (tabBtn) {
+        tab = tabBtn.dataset.tab;
+        render();
+        return;
+      }
+
+      var actEl = e.target.closest('[data-act]');
+      if (!actEl) return;
+      var act = actEl.dataset.act;
+
+      if (act === 'ex-toggle') {
+        var row = e.target.closest('.ex');
+        var i = +row.dataset.i;
+        var d = ensureDraft();
+        if (d.exercises[i]) {
+          d.exercises[i].done = !d.exercises[i].done;
+          render();
+        }
+        return;
+      }
+      if (act === 'finish') { finishWorkout(); return; }
+      if (act === 'use-demo') { useDemo(); return; }
+      if (act === 'go-logs') { tab = 'logs'; render(); return; }
+      if (act === 'edit-day') {
+        var pday = e.target.closest('.pday');
+        openDayEditor(+pday.dataset.day);
+        return;
+      }
+      if (act === 'add-body') { openBodyForm(); return; }
+
+      var rangeBtn = e.target.closest('[data-range]');
+      if (rangeBtn) { bodyRange = +rangeBtn.dataset.range; render(); }
+    });
+
+    host.addEventListener('input', function (e) {
+      if (!e.target.classList.contains('ex__weight')) return;
+      var row = e.target.closest('.ex');
+      var i = +row.dataset.i;
+      var d = ensureDraft();
+      if (!d.exercises[i]) return;
+      var v = parseFloat(e.target.value);
+      d.exercises[i].weight = isFinite(v) && v >= 0 ? Math.round(v * 10) / 10 : null;
+    });
+  }
+
+  DM.page.fitness = {
+    mount: mount,
+    render: render,
+    unmount: function () { host = null; },
+    // 给测试用
+    _setTab: function (t) { tab = t; },
+    _tab: function () { return tab; },
+    _resetDraft: function () { draft = null; partialOk = false; },
+    _openBodyForm: openBodyForm
+  };
+})(window);

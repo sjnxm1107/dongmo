@@ -1,0 +1,176 @@
+/* 冬墨 · 课程与日期逻辑测试（Node）
+ * 跑法：node tests/unit-logic.js
+ * 覆盖周次过滤、冲突判断、今日课程、课程状态、周次区间文本。
+ */
+'use strict';
+
+const path = require('path');
+
+globalThis.window = globalThis;
+globalThis.localStorage = (function () {
+  const m = new Map();
+  return {
+    getItem(k) { return m.has(String(k)) ? m.get(String(k)) : null; },
+    setItem(k, v) { m.set(String(k), String(v)); },
+    removeItem(k) { m.delete(String(k)); },
+    clear() { m.clear(); },
+    key(i) { return Array.from(m.keys())[i] ?? null; },
+    get length() { return m.size; }
+  };
+})();
+delete globalThis.DM;
+delete globalThis.DM_SEED;
+
+const JS = path.join(__dirname, '..', 'js');
+require(path.join(JS, 'util.js'));
+require(path.join(JS, 'logic.js'));
+require(path.join(JS, 'seed.js'));
+
+const U = globalThis.DM.util;
+const L = globalThis.DM.logic;
+const SEED = globalThis.DM_SEED;
+
+let pass = 0;
+const fails = [];
+function t(name, fn) {
+  try { fn(); pass++; } catch (e) { fails.push({ name, msg: (e && e.message) || String(e) }); }
+}
+function eq(a, b, label) {
+  const x = JSON.stringify(a), y = JSON.stringify(b);
+  if (x !== y) throw new Error((label || 'eq') + ' 期望 ' + y + '，实际 ' + x);
+}
+function ok(v, label) { if (!v) throw new Error(label || '期望为真'); }
+
+const SETTINGS = {
+  termName: '2026-2027-1',
+  termStart: '2026-08-24',
+  slotTimes: ['08:00', '08:55', '10:00', '10:55', '14:00', '14:55', '16:00', '16:55', '19:00', '19:55', '20:50', '21:45']
+};
+
+/* ---------- 种子数据 ---------- */
+
+t('种子数据可用：23 门课，学期 2026-2027-1', () => {
+  ok(SEED && SEED.courses, '有种子');
+  eq(SEED.courses.length, 23);
+  eq(SEED.term.name, '2026-2027-1');
+  eq(SEED.term.startDate, '2026-08-24');
+});
+
+t('周次过滤：第 1/8/15 周课程数分别为 16/19/6', () => {
+  eq(L.coursesOfWeek(SEED.courses, 1).length, 16);
+  eq(L.coursesOfWeek(SEED.courses, 8).length, 19);
+  eq(L.coursesOfWeek(SEED.courses, 15).length, 6);
+});
+
+t('只在前 8 周上的课，第 9 周不出现', () => {
+  const eighth = L.coursesOfWeek(SEED.courses, 8).map((c) => c.name);
+  const ninth = L.coursesOfWeek(SEED.courses, 9).map((c) => c.name);
+  const onlyFirst8 = eighth.filter((n) => ninth.indexOf(n) < 0);
+  ok(onlyFirst8.length > 0, '存在只上前 8 周的课');
+  onlyFirst8.forEach((n) => {
+    const c = SEED.courses.find((x) => x.name === n);
+    ok(c.weeks.length > 0 && Math.max.apply(null, c.weeks) <= 8, n + ' 的周次都应 ≤ 8');
+  });
+});
+
+t('第 15 周周五（day=5）有两门课，按节次升序', () => {
+  const fri = L.coursesOfWeek(SEED.courses, 15).filter((c) => c.day === 5);
+  eq(fri.length, 2);
+  eq(fri.map((c) => c.name), ['大学英语A（Ⅲ）', '中国共产党历史']);
+  eq(fri.map((c) => c.startSlot), [1, 3]);
+});
+
+t('coursesOn 2026-12-04（周五）返回这两门', () => {
+  const list = L.coursesOn(SEED.courses, SETTINGS, new Date(2026, 11, 4));
+  eq(list.length, 2);
+  eq(list[0].name, '大学英语A（Ⅲ）');
+});
+
+t('coursesOn 周六（2026-12-05）为空', () => {
+  eq(L.coursesOn(SEED.courses, SETTINGS, new Date(2026, 11, 5)).length, 0);
+});
+
+t('dayIndex：周日=7，周一=1', () => {
+  eq(L.dayIndex(new Date(2026, 11, 6)), 7);   // 周日
+  eq(L.dayIndex(new Date(2026, 11, 7)), 1);   // 下周一
+});
+
+/* ---------- 冲突 ---------- */
+
+const A = { id: 'a1', day: 1, startSlot: 1, endSlot: 2, weeks: [1, 2, 3] };
+const B = { id: 'b1', day: 1, startSlot: 2, endSlot: 3, weeks: [3, 4] };
+const C = { id: 'c1', day: 1, startSlot: 1, endSlot: 2, weeks: [9, 10] };
+const D = { id: 'd1', day: 2, startSlot: 1, endSlot: 2, weeks: [1, 2, 3] };
+const E = { id: 'e1', day: 1, startSlot: 3, endSlot: 4, weeks: [1, 2, 3] };
+
+t('同天相邻节次算重叠（1-2 与 2-3）', () => eq(L.overlaps(A, B), true));
+t('同天不同周次不算重叠', () => eq(L.overlaps(A, C), false));
+t('不同天不算重叠', () => eq(L.overlaps(A, D), false));
+t('同天不挨着的节次不算重叠', () => eq(L.overlaps(A, E), false));
+
+t('每周的课与任何有周次的课都重叠', () => {
+  eq(L.overlaps({ day: 1, startSlot: 1, endSlot: 1, weeks: [] }, C), true);
+});
+
+t('findOverlap 跳过自身', () => {
+  const list = [A, B];
+  eq(L.findOverlap(list, A, A.id), B, '排除第一个后命中第二个');
+  eq(L.findOverlap([A], A, A.id), null, '只剩自己时不冲突');
+});
+
+/* ---------- 状态 ---------- */
+
+const early = { day: 5, startSlot: 1, endSlot: 2, weeks: [] };   // 08:00–09:40
+
+t('courseMinutes 08:00 第 1-2 节 = 480–580', () => {
+  const m = L.courseMinutes(early, SETTINGS);
+  eq(m.start, 480);
+  eq(m.end, 580);
+});
+
+t('courseStatus：开始前 next / 课中 now / 结束后 done', () => {
+  eq(L.courseStatus(early, SETTINGS, new Date(2026, 11, 4, 7, 30)), 'next');
+  eq(L.courseStatus(early, SETTINGS, new Date(2026, 11, 4, 8, 10)), 'now');
+  eq(L.courseStatus(early, SETTINGS, new Date(2026, 11, 4, 8, 55)), 'now');
+  eq(L.courseStatus(early, SETTINGS, new Date(2026, 11, 4, 9, 41)), 'done');
+});
+
+t('minutesUntil 计算距离', () => {
+  eq(L.minutesUntil(early, SETTINGS, new Date(2026, 11, 4, 7, 0)), 60);
+});
+
+/* ---------- 文本 ---------- */
+
+t('ranges 压缩周次', () => {
+  eq(U.ranges([1, 2, 3, 5]), '1-3、5');
+  eq(U.ranges([4]), '4');
+  eq(U.ranges([]), '');
+  eq(U.ranges([10, 9, 8, 2]), '2、8-10');
+});
+
+/* ---------- 表单校验 ---------- */
+
+t('validateCourse：正常数据通过', () => {
+  eq(L.validateCourse({ name: '课', day: 3, startSlot: 1, endSlot: 2 }), null);
+});
+
+t('validateCourse：课名为空或全空格被拦', () => {
+  eq(L.validateCourse({ name: '', day: 1, startSlot: 1, endSlot: 1 }), '课名不能为空');
+  eq(L.validateCourse({ name: '   ', day: 1, startSlot: 1, endSlot: 1 }), '课名不能为空');
+});
+
+t('validateCourse：结束节次小于起始节次被拦', () => {
+  eq(L.validateCourse({ name: '课', day: 1, startSlot: 5, endSlot: 3 }), '结束节次不能小于起始节次');
+});
+
+t('validateCourse：越界星期与节次被拦', () => {
+  ok(L.validateCourse({ name: '课', day: 9, startSlot: 1, endSlot: 1 }), '星期 9 应被拦');
+  ok(L.validateCourse({ name: '课', day: 1, startSlot: 0, endSlot: 1 }), '节次 0 应被拦');
+  ok(L.validateCourse({ name: '课', day: 1, startSlot: 1, endSlot: 13 }), '节次 13 应被拦');
+});
+
+/* ---------- 汇总 ---------- */
+console.log('');
+for (const f of fails) console.log('  FAIL  ' + f.name + '\n        ' + f.msg);
+console.log('  通过 ' + pass + ' / 失败 ' + fails.length + ' / 共 ' + (pass + fails.length));
+process.exit(fails.length ? 1 : 0);

@@ -1,0 +1,270 @@
+/* 冬墨 · 业务逻辑（纯函数，不碰 DOM，Node 可测）
+ * 课程周次过滤、时间冲突、今日课程、课程状态。
+ */
+(function (root) {
+  'use strict';
+  var DM = root.DM = root.DM || {};
+  var U = DM.util;
+
+  /** 这门课在第 w 周上不上 */
+  function inWeek(c, w) {
+    if (!c || !c.weeks || !c.weeks.length) return true;
+    return c.weeks.indexOf(w) >= 0;
+  }
+
+  function coursesOfWeek(courses, w) {
+    return (courses || []).filter(function (c) { return inWeek(c, w); });
+  }
+
+  /** 同一天且节次区间相交 */
+  function slotOverlap(a, b) {
+    return a.day === b.day && a.startSlot <= b.endSlot && b.startSlot <= a.endSlot;
+  }
+
+  /** 周次有交集（任一方为「每周」即视为有交集） */
+  function weekOverlap(a, b) {
+    var A = a.weeks && a.weeks.length ? a.weeks : null;
+    var B = b.weeks && b.weeks.length ? b.weeks : null;
+    if (!A || !B) return true;
+    for (var i = 0; i < A.length; i++) if (B.indexOf(A[i]) >= 0) return true;
+    return false;
+  }
+
+  function overlaps(a, b) { return slotOverlap(a, b) && weekOverlap(a, b); }
+
+  function findOverlap(courses, data, exceptId) {
+    var list = courses || [];
+    for (var i = 0; i < list.length; i++) {
+      var c = list[i];
+      if (exceptId && c.id === exceptId) continue;
+      if (overlaps(c, data)) return c;
+    }
+    return null;
+  }
+
+  /** 周一到周日的数字：周一=1 … 周日=7 */
+  function dayIndex(d) {
+    var w = d.getDay();
+    return w === 0 ? 7 : w;
+  }
+
+  /** 某天的课（按起始节升序） */
+  function coursesOn(courses, settings, date) {
+    if (!courses || !settings) return [];
+    var w = U.weekOf(date, settings.termStart);
+    var day = dayIndex(date);
+    return coursesOfWeek(courses, w)
+      .filter(function (c) { return c.day === day; })
+      .sort(function (a, b) { return a.startSlot - b.startSlot; });
+  }
+
+  /** 课程时间区间（分钟）：{ start, end } */
+  function courseMinutes(c, settings) {
+    var st = (settings && settings.slotTimes) || [];
+    var s = U.hhmmToMin(st[c.startSlot - 1] || '00:00');
+    var e = U.hhmmToMin(st[c.endSlot - 1] || '00:00') + 45;
+    return { start: s, end: e };
+  }
+
+  /** 'now' 进行中 / 'next' 还没上 / 'done' 已结束 */
+  function courseStatus(c, settings, now) {
+    var m = courseMinutes(c, settings);
+    var cur = now.getHours() * 60 + now.getMinutes();
+    if (cur >= m.start && cur < m.end) return 'now';
+    if (cur < m.start) return 'next';
+    return 'done';
+  }
+
+  /** 距离某节课开始还有多少分钟（负数表示已开始） */
+  function minutesUntil(c, settings, now) {
+    var m = courseMinutes(c, settings);
+    var cur = now.getHours() * 60 + now.getMinutes();
+    return m.start - cur;
+  }
+
+  /** 课程表单校验：返回 null 表示通过，否则返回中文原因 */
+  function validateCourse(d) {
+    if (!d) return '课程数据为空';
+    if (!d.name || !String(d.name).trim()) return '课名不能为空';
+    var day = +d.day, s = +d.startSlot, e = +d.endSlot;
+    if (!(day >= 1 && day <= 7)) return '星期要选周一到周日';
+    if (!(s >= 1 && s <= 12)) return '起始节次要在 1–12 之间';
+    if (!(e >= 1 && e <= 12)) return '结束节次要在 1–12 之间';
+    if (e < s) return '结束节次不能小于起始节次';
+    return null;
+  }
+
+  /* ---------- 今日计划 ---------- */
+
+  /** 某天的计划，按「未完成在前 → 重要在前 → 添加时间升序」排 */
+  function plansOn(plans, day) {
+    return (plans || []).filter(function (p) { return p.date === day; }).sort(U.comparePlan);
+  }
+
+  function planProgress(list) {
+    var total = (list || []).length;
+    var done = 0;
+    for (var i = 0; i < total; i++) if (list[i].done) done++;
+    return { total: total, done: done, percent: total ? Math.round(done / total * 100) : 0 };
+  }
+
+  /** 把昨天未完成的带到今天，幂等。返回新增条数 */
+  function rollover(plans, today, yesterday) {
+    var list = plans || [];
+    var pending = list.filter(function (p) {
+      return p.date === yesterday && !p.done && !p.rolled;
+    });
+    var added = 0;
+    pending.forEach(function (p) {
+      var dup = false;
+      for (var i = 0; i < list.length; i++) {
+        var q = list[i];
+        if (q.date === today && q.carriedFrom === yesterday && q.text === p.text) { dup = true; break; }
+      }
+      if (!dup) {
+        list.push({
+          id: U.uid('p'),
+          date: today,
+          text: p.text,
+          dueNote: p.dueNote || '',
+          important: !!p.important,
+          done: false,
+          doneAt: null,
+          createdAt: U.nowIso(),
+          rolled: false,
+          carriedFrom: yesterday
+        });
+        added++;
+      }
+      p.rolled = true;
+    });
+    return added;
+  }
+
+  /* ---------- 健身 ---------- */
+
+  function dayPlan(fitness, dayIdx) {
+    var wp = (fitness && fitness.weekPlan) || {};
+    var d = wp[dayIdx] || wp[String(dayIdx)];
+    if (!d) return { label: '', rest: true, exercises: [] };
+    return {
+      label: d.label || '',
+      rest: d.rest !== false || !(d.exercises && d.exercises.length),
+      exercises: d.exercises || []
+    };
+  }
+
+  /** 今天该练什么 */
+  function todayWorkout(fitness, date) {
+    var idx = dayIndex(date);
+    var d = dayPlan(fitness, idx);
+    return { dayIdx: idx, label: d.label, rest: d.rest, exercises: d.exercises };
+  }
+
+  function logsOn(logs, date) {
+    return (logs || []).filter(function (l) { return l.date === date; });
+  }
+
+  function checkedIn(logs, date) {
+    return logsOn(logs, date).length > 0;
+  }
+
+  function weekRange(date) {
+    var mon = U.mondayOf(date);
+    return { from: U.dateStr(mon), to: U.dateStr(U.addDays(mon, 6)) };
+  }
+
+  /** 本周练了几次（周一起算） */
+  function countInWeek(logs, date) {
+    var r = weekRange(date);
+    return (logs || []).filter(function (l) { return l.date >= r.from && l.date <= r.to; }).length;
+  }
+
+  /** 距上次训练几天（没有记录返回 null，今天练过返回 0） */
+  function daysSinceLast(logs, date) {
+    var list = (logs || []).slice().sort(U.compareByDate);
+    var today = U.dateStr(date);
+    for (var i = list.length - 1; i >= 0; i--) {
+      if (list[i].date <= today) {
+        return U.daysBetween(U.parseDate(list[i].date), date);
+      }
+    }
+    return null;
+  }
+
+  function bodySorted(body) {
+    return (body || []).slice().sort(U.compareByDate);
+  }
+
+  function bodyLast(body) {
+    var s = bodySorted(body);
+    return s.length ? s[s.length - 1] : null;
+  }
+
+  /** 最新一次与上一次的体重差（kg，一位小数）；不足两条返回 null */
+  function bodyDelta(body) {
+    var s = bodySorted(body);
+    if (s.length < 2) return null;
+    var a = s[s.length - 2], b = s[s.length - 1];
+    return Math.round((b.weight - a.weight) * 10) / 10;
+  }
+
+  /** 取最近 days 天的体重点（days 为空/0 表示全部） */
+  function bodySeries(body, days, today) {
+    var s = bodySorted(body);
+    if (!days) return s;
+    var from = U.dateStr(U.addDays(today, -(days - 1)));
+    return s.filter(function (p) { return p.date >= from; });
+  }
+
+  /** 把体重点换算成 svg 坐标 */
+  function chartPath(series, w, h, pad) {
+    var pts = series || [];
+    if (!pts.length) return { line: '', dots: [], min: 0, max: 0 };
+    var vals = pts.map(function (p) { return p.weight; });
+    var min = Math.min.apply(null, vals) - 1;
+    var max = Math.max.apply(null, vals) + 1;
+    var span = max - min || 1;
+    var innerW = w - pad * 2;
+    var innerH = h - pad * 2;
+    var dots = pts.map(function (p, i) {
+      var x = pts.length === 1 ? pad + innerW / 2 : pad + (i / (pts.length - 1)) * innerW;
+      var y = h - pad - ((p.weight - min) / span) * innerH;
+      return { x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10, date: p.date, weight: p.weight };
+    });
+    var line = dots.map(function (d, i) {
+      return (i === 0 ? 'M' : 'L') + d.x + ' ' + d.y;
+    }).join(' ');
+    return { line: line, dots: dots, min: min, max: max };
+  }
+
+  DM.logic = {
+    inWeek: inWeek,
+    coursesOfWeek: coursesOfWeek,
+    slotOverlap: slotOverlap,
+    weekOverlap: weekOverlap,
+    overlaps: overlaps,
+    findOverlap: findOverlap,
+    dayIndex: dayIndex,
+    coursesOn: coursesOn,
+    courseMinutes: courseMinutes,
+    courseStatus: courseStatus,
+    minutesUntil: minutesUntil,
+    validateCourse: validateCourse,
+    plansOn: plansOn,
+    planProgress: planProgress,
+    rollover: rollover,
+    dayPlan: dayPlan,
+    todayWorkout: todayWorkout,
+    logsOn: logsOn,
+    checkedIn: checkedIn,
+    weekRange: weekRange,
+    countInWeek: countInWeek,
+    daysSinceLast: daysSinceLast,
+    bodySorted: bodySorted,
+    bodyLast: bodyLast,
+    bodyDelta: bodyDelta,
+    bodySeries: bodySeries,
+    chartPath: chartPath
+  };
+})(typeof window !== 'undefined' ? window : globalThis);

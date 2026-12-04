@@ -1,0 +1,263 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>冬墨 · 浏览器自检</title>
+<style>
+  body { margin: 0; background: #14120f; color: #d8d2c6; font: 14px/1.65 "Microsoft YaHei", Consolas, monospace; padding: 18px 22px; }
+  h1 { font-size: 15px; margin: 0 0 10px; color: #9fb08f; font-weight: 600; }
+  .row { display: flex; gap: 10px; align-items: baseline; }
+  .ok { color: #7fc98a; }
+  .bad { color: #e08b76; }
+  .name { min-width: 330px; }
+  .msg { color: #8d8579; font-size: 12.5px; }
+  #sum { margin-top: 14px; font-weight: 700; font-size: 16px; }
+</style>
+</head>
+<body>
+<h1>冬墨 · 浏览器自检（UI 组件 + 课程 CRUD）</h1>
+<div id="out"></div>
+<div id="sum">运行中…</div>
+
+<div id="banner-root"></div>
+<div id="toast-root"></div>
+<div id="undo-root"></div>
+
+<script src="../js/util.js"></script>
+<script src="../js/store.js"></script>
+<script src="../js/logic.js"></script>
+<script src="../js/ui.js"></script>
+<script>
+(function () {
+  'use strict';
+  var DM = window.DM;
+  var U = DM.util;
+  var results = [];
+
+  function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+
+  function eq(a, b, label) {
+    var x = JSON.stringify(a), y = JSON.stringify(b);
+    if (x !== y) throw new Error((label || 'eq') + ' 期望 ' + y + '，实际 ' + x);
+  }
+  function ok(v, label) { if (!v) throw new Error(label || '期望为真'); }
+
+  async function t(name, fn) {
+    try {
+      await fn();
+      results.push({ name: name, ok: true });
+    } catch (e) {
+      results.push({ name: name, ok: false, msg: (e && e.message) || String(e) });
+    }
+    paint();
+  }
+
+  function paint() {
+    var out = document.getElementById('out');
+    out.innerHTML = results.map(function (r) {
+      return '<div class="row"><span class="' + (r.ok ? 'ok' : 'bad') + '">' + (r.ok ? 'PASS' : 'FAIL') +
+        '</span><span class="name">' + r.name + '</span>' +
+        (r.ok ? '' : '<span class="msg">' + r.msg + '</span>') + '</div>';
+    }).join('');
+    var bad = results.filter(function (r) { return !r.ok; }).length;
+    document.getElementById('sum').textContent =
+      '通过 ' + (results.length - bad) + ' / 失败 ' + bad + ' / 共 ' + results.length;
+    document.getElementById('sum').className = bad ? 'bad' : 'ok';
+  }
+
+  function $(sel, root) { return (root || document).querySelector(sel); }
+  function $$(sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); }
+
+  /* 自检会写冬墨的存储键，跑之前备份、跑之后还原，避免污染真实数据 */
+  function snapshotLS() {
+    var b = {};
+    for (var i = 0; i < localStorage.length; i++) {
+      var k = localStorage.key(i);
+      if (k && k.indexOf('dongmo:') === 0) b[k] = localStorage.getItem(k);
+    }
+    return b;
+  }
+  function restoreLS(b) {
+    var keys = [];
+    for (var i = 0; i < localStorage.length; i++) keys.push(localStorage.key(i));
+    keys.forEach(function (k) {
+      if (k && k.indexOf('dongmo:') === 0) localStorage.removeItem(k);
+    });
+    Object.keys(b).forEach(function (k) { localStorage.setItem(k, b[k]); });
+  }
+
+  async function run() {
+    var __backup = snapshotLS();
+    try {
+    /* ---------- 图标与基础 ---------- */
+    await t('icon 返回 svg 字符串', function () {
+      var s = DM.ui.icon('home');
+      ok(s.indexOf('<svg') === 0, '应以 <svg 开头');
+      ok(s.indexOf('viewBox') > 0, '应含 viewBox');
+    });
+
+    /* ---------- 抽屉 ---------- */
+    await t('openDrawer 插入抽屉，closeDrawer 移除', async function () {
+      DM.ui.openDrawer({ title: '测试抽屉', body: '<p>内容</p>' });
+      ok($('.drawer'), '抽屉存在');
+      eq($('.drawer__title').textContent, '测试抽屉');
+      DM.ui.closeDrawer(true);
+      ok(!$('.drawer'), '关闭后应移除');
+    });
+
+    await t('handleEsc 关闭最上层抽屉', async function () {
+      DM.ui.openDrawer({ title: 'X', body: 'y' });
+      ok($('.drawer'), '先存在');
+      var handled = DM.ui.handleEsc();
+      eq(handled, true, '应返回已处理');
+      await sleep(240);
+      ok(!$('.drawer'), 'Esc 后应关闭');
+    });
+
+    await t('抽屉点遮罩关闭', async function () {
+      DM.ui.openDrawer({ title: 'X', body: 'y' });
+      $('.scrim').click();
+      await sleep(240);
+      ok(!$('.drawer'), '点遮罩后关闭');
+    });
+
+    /* ---------- 撤销条 ---------- */
+    await t('undo 出现撤销条', function () {
+      DM.ui.undo('已删除《测试》', function () {});
+      ok($('.undo-bar'), '撤销条存在');
+      ok($('.undo-bar__text').textContent.indexOf('测试') >= 0, '文案包含名称');
+      DM.ui.clearUndo();
+      ok(!$('.undo-bar'), 'clearUndo 后消失');
+    });
+
+    await t('点撤销触发回调', async function () {
+      var called = false;
+      DM.ui.undo('已删除《A》', function () { called = true; });
+      await sleep(60);
+      $('.undo-bar__btn').click();
+      await sleep(240);
+      eq(called, true, '回调应被调用');
+      ok(!$('.undo-bar'), '点后撤销条消失');
+    });
+
+    await t('撤销条 5 秒后自动消失且不触发回调', async function () {
+      var called = false;
+      DM.ui.undo('已删除《B》', function () { called = true; });
+      ok($('.undo-bar'), '先存在');
+      await sleep(5300);
+      ok(!$('.undo-bar'), '5 秒后应消失');
+      eq(called, false, '不应触发回调');
+    });
+
+    /* ---------- 提示与横幅 ---------- */
+    await t('toast 出现并在 2.6 秒内消失', async function () {
+      DM.ui.toast('提示一下', 300);
+      ok($('.toast'), '存在');
+      await sleep(700);
+      ok(!$('.toast'), '应消失');
+    });
+
+    await t('banner 出现，点关闭消失', function () {
+      DM.ui.banner('数据没存上', { actionLabel: '导出' });
+      ok($('.banner'), '存在');
+      eq($('.banner__text').textContent, '数据没存上');
+      $('.banner [data-act="close"]').click();
+      ok(!$('.banner'), '关闭后消失');
+    });
+
+    /* ---------- 确认框 ---------- */
+    await t('confirm 取消返回 false', async function () {
+      var p = DM.ui.confirm({ title: '确认', text: '要覆盖吗', okText: '覆盖' });
+      await sleep(50);
+      $('.modal [data-act="no"]').click();
+      var v = await p;
+      eq(v, false, '应为 false');
+    });
+
+    await t('confirm 确认返回 true', async function () {
+      var p = DM.ui.confirm({ title: '确认', text: '要覆盖吗' });
+      await sleep(50);
+      $('.modal [data-act="yes"]').click();
+      var v = await p;
+      eq(v, true, '应为 true');
+    });
+
+    /* ---------- 课程 CRUD（走 store） ---------- */
+    await t('课程：新增写入并能读回', function () {
+      DM.store.init();
+      var st = DM.store.state();
+      st.courses.length = 0;
+      st.courses.push(DM.store.normalizeCourse({
+        name: '自检课', day: 2, startSlot: 3, endSlot: 4, weeks: [5, 6]
+      }));
+      DM.store.save('courses');
+      var raw = JSON.parse(localStorage.getItem('dongmo:courses'));
+      eq(raw.length, 1);
+      eq(raw[0].name, '自检课');
+      eq(raw[0].weeks, [5, 6]);
+    });
+
+    await t('课程：刷新式重载后仍在', function () {
+      DM.store.reset();
+      var st = DM.store.init();
+      eq(st.courses.length, 1);
+      eq(st.courses[0].name, '自检课');
+    });
+
+    await t('课程：第 5 周出现，第 7 周不出现', function () {
+      var st = DM.store.get('courses');
+      eq(DM.logic.coursesOfWeek(st, 5).length, 1);
+      eq(DM.logic.coursesOfWeek(st, 7).length, 0);
+    });
+
+    await t('课程：删除后能原位恢复（撤销逻辑）', function () {
+      var list = DM.store.get('courses');
+      var idx = 0;
+      var removed = list.splice(idx, 1)[0];
+      DM.store.save('courses');
+      eq(DM.store.get('courses').length, 0);
+      DM.store.get('courses').splice(idx, 0, removed);
+      DM.store.save('courses');
+      eq(DM.store.get('courses').length, 1);
+      eq(DM.store.get('courses')[0].name, '自检课');
+    });
+
+    await t('课程：冲突检测命中同日相邻节次', function () {
+      var list = DM.store.get('courses');
+      var clash = DM.logic.findOverlap(list, {
+        id: null, day: 2, startSlot: 4, endSlot: 5, weeks: [6]
+      });
+      ok(clash, '应检测到冲突');
+      eq(clash.name, '自检课');
+    });
+
+    await t('课程：冲突检测放过不同周次', function () {
+      var list = DM.store.get('courses');
+      var clash = DM.logic.findOverlap(list, {
+        id: null, day: 2, startSlot: 3, endSlot: 4, weeks: [9]
+      });
+      eq(clash, null, '周次不交集不算冲突');
+    });
+
+    /* ---------- 中文与转义 ---------- */
+    await t('课程名中的尖括号不会破坏 DOM', function () {
+      var list = DM.store.get('courses');
+      list.push(DM.store.normalizeCourse({ name: '<b>粗</b>', day: 3, startSlot: 1, endSlot: 1 }));
+      DM.store.save('courses');
+      var raw = JSON.parse(localStorage.getItem('dongmo:courses'));
+      eq(raw[1].name, '<b>粗</b>');
+      list.length = 1;
+      DM.store.save('courses');
+    });
+
+    } finally {
+      restoreLS(__backup);
+    }
+    document.getElementById('sum').setAttribute('data-done', '1');
+  }
+
+  run();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,13 @@
+# 导出的备份文件
+冬墨备份-*.json
+*.bak
+
+# 系统文件
+Thumbs.db
+desktop.ini
+.DS_Store
+
+# 编辑器
+.vscode/
+.idea/
+*.swp
