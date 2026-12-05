@@ -341,6 +341,13 @@
   DM.ui = {
     icon: icon,
     node: node,
+    /** 重播一次「上滑淡入」（切页 / 切 tab 用） */
+    replayIn: function (el) {
+      if (!el) return;
+      el.classList.remove('page-in');
+      void el.offsetWidth;        // 强制重排，让同一个动画能重复播放
+      el.classList.add('page-in');
+    },
     openDrawer: openDrawer,
     closeDrawer: closeDrawer,
     drawerOpen: drawerOpen,

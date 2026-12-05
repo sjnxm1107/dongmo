@@ -192,6 +192,8 @@
     var p = findPlan(id);
     if (!p) return;
 
+    var wasDone = DM.logic.planDone(p);
+
     if (p.target && p.target.total > 0) {
       // 有进度：点一下 +1，到总数自动算完成
       var full = DM.logic.planBump(p);
@@ -203,9 +205,64 @@
     }
 
     DM.store.save('plans');
-    if (li) li.classList.toggle('is-done', DM.logic.planDone(p));
+
+    var nowDone = DM.logic.planDone(p);
+
+    // 刚好完成：先播「一笔划过」，再重绘
+    if (li && !wasDone && nowDone) {
+      li.classList.add('is-completing');
+      clearTimeout(commitTimer);
+      commitTimer = setTimeout(render, 460);
+      setTimeout(checkAllDone, 520);
+      return;
+    }
+
+    if (li) li.classList.toggle('is-done', nowDone);
     clearTimeout(commitTimer);
     commitTimer = setTimeout(render, 300);
+  }
+
+  /** 今天的事全做完了 → 撒一下就收 */
+  function checkAllDone() {
+    if (tab !== 'today') return;
+    var list = todayList();
+    if (!list.length) return;
+    for (var i = 0; i < list.length; i++) {
+      if (!DM.logic.planDone(list[i])) return;
+    }
+    celebrate();
+  }
+
+  function celebrate() {
+    var old = document.getElementById('dm-celebrate');
+    if (old) old.remove();
+
+    var wrap = document.createElement('div');
+    wrap.id = 'dm-celebrate';
+    wrap.className = 'celebrate';
+
+    var colors = ['#7A98B4', '#C9A227', '#D96C6C', '#6BA57C', '#8E7CC3', '#E0A76A'];
+    var bits = '';
+    for (var i = 0; i < 28; i++) {
+      bits += '<i class="celebrate__bit" style="' +
+        'left:' + Math.round(Math.random() * 100) + '%;' +
+        'background:' + colors[i % colors.length] + ';' +
+        'animation-delay:' + (Math.random() * 0.6).toFixed(2) + 's;' +
+        'animation-duration:' + (1.2 + Math.random() * 0.8).toFixed(2) + 's"></i>';
+    }
+
+    wrap.innerHTML = bits +
+      '<div class="celebrate__card">' +
+      '<div class="celebrate__title">今天的都做完了</div>' +
+      '<div class="celebrate__sub">辛苦了，去歇会儿</div>' +
+      '</div>';
+
+    document.body.appendChild(wrap);
+
+    setTimeout(function () {
+      wrap.classList.add('is-out');
+      setTimeout(function () { if (wrap.parentNode) wrap.remove(); }, 400);
+    }, 2400);
   }
 
   /** 进度减一：误加时回滚 */
@@ -391,6 +448,7 @@
         tab = tabBtn.dataset.tab;
         editingId = null;
         render();
+        DM.ui.replayIn(host);
         return;
       }
 
@@ -471,6 +529,7 @@
     },
     // 给测试用
     _add: function (t) { return addPlan(t); },
-    _setTab: function (t) { tab = t; }
+    _setTab: function (t) { tab = t; },
+    _celebrate: celebrate
   };
 })(window);

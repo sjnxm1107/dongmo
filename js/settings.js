@@ -7,7 +7,7 @@
   var U = DM.util;
   var icon = function (n) { return DM.ui.icon(n); };
 
-  var VERSION = '1.9.0';
+  var VERSION = '1.9.1';
 
   function settings() { return DM.store.get('settings'); }
 

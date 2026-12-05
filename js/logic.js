@@ -322,10 +322,28 @@
   function quoteOfDay(date, offset) {
     var list = (DM.quotes && DM.quotes.list) || [];
     if (!list.length) return null;
+
     var d = date || new Date();
-    var dayIdx = Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / U.DAY_MS);
-    var i = ((dayIdx + (offset || 0)) % list.length + list.length) % list.length;
-    return list[i];
+    var dayIdx = Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / U.DAY_MS) + (offset || 0);
+
+    // 中文和外文分开，按「每 3 天一条外文」轮，避免连着好几天都是中文
+    var cn = [], fr = [];
+    for (var i = 0; i < list.length; i++) {
+      (list[i].tr ? fr : cn).push(list[i]);
+    }
+
+    var turn = ((dayIdx % 3) + 3) % 3;
+    var group = Math.floor(dayIdx / 3);
+
+    if (turn === 0 && fr.length) {
+      var fi = ((group % fr.length) + fr.length) % fr.length;
+      return fr[fi];
+    }
+    if (!cn.length) return list[((dayIdx % list.length) + list.length) % list.length];
+
+    var ci = (group * 2 + (turn === 1 ? 0 : 1)) % cn.length;
+    if (ci < 0) ci += cn.length;
+    return cn[ci];
   }
 
   /* ---------- 当前课程 ---------- */

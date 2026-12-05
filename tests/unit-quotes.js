@@ -48,12 +48,17 @@ t('没有重复的诗句', () => {
   });
 });
 
-t('同一天永远同一条，且逐日连续推进', () => {
-  const a = L.quoteOfDay(new Date(2026, 0, 1), 0);
-  const b = L.quoteOfDay(new Date(2026, 0, 2), 0);
-  const ia = LIST.findIndex(q => q.t === a.t);
-  const ib = LIST.findIndex(q => q.t === b.t);
-  eq(ib, (ia + 1) % LIST.length, '第二天应是下一条');
+t('每 3 天轮到一条外文，相邻两天不重复', () => {
+  let prev = null;
+  let hasForeign = false;
+  for (let i = 0; i < 12; i++) {
+    const q = L.quoteOfDay(new Date(2026, 0, 1 + i), 0);
+    ok(q && q.t, '第 ' + (i + 1) + ' 天取不到');
+    if (prev !== null) ok(q.t !== prev, '第 ' + (i + 1) + ' 天和前一天重复');
+    prev = q.t;
+    if (q.tr) hasForeign = true;
+  }
+  ok(hasForeign, '12 天里应该出现外文');
 });
 
 t('同一天取两次结果一样', () => {
@@ -68,10 +73,11 @@ t('offset 换一句', () => {
   ok(a.t !== b.t, '换一句应该不同');
 });
 
-t('offset 很大也能取到（取模）', () => {
-  const a = L.quoteOfDay(new Date(2026, 11, 5), LIST.length + 3);
-  ok(a && a.t, '不该是空');
-  eq(a.t, L.quoteOfDay(new Date(2026, 11, 5), 3).t);
+t('offset 很大或为负都不会越界', () => {
+  const a = L.quoteOfDay(new Date(2026, 11, 5), 5000);
+  ok(a && a.t, 'offset 5000 应该取到');
+  const b = L.quoteOfDay(new Date(2026, 11, 5), -5000);
+  ok(b && b.t, 'offset -5000 应该取到');
 });
 
 t('offset 为负数不会越界', () => {

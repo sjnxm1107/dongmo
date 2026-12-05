@@ -808,6 +808,7 @@
       if (tabBtn) {
         tab = tabBtn.dataset.tab;
         render();
+        DM.ui.replayIn(host);
         return;
       }
 
