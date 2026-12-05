@@ -166,7 +166,7 @@
   function planProgress(list) {
     var total = (list || []).length;
     var done = 0;
-    for (var i = 0; i < total; i++) if (list[i].done) done++;
+    for (var i = 0; i < total; i++) if (planDone(list[i])) done++;
     return { total: total, done: done, percent: total ? Math.round(done / total * 100) : 0 };
   }
 

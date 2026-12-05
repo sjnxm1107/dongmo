@@ -12,7 +12,22 @@
 
   var host = null;
   var viewWeek = null;
-  var TODAY_LIMIT = 16;   // 周次选择器最多显示到第 16 周
+
+  /** 周次选择器最多显示到第几周：至少 20，且要覆盖当前周和所有课程已经用到的周 */
+  function weekLimit() {
+    var maxW = 20;
+    var cur = currentWeek();
+    if (cur > maxW) maxW = cur;
+
+    var list = courses();
+    for (var i = 0; i < list.length; i++) {
+      var ws = list[i].weeks || [];
+      for (var j = 0; j < ws.length; j++) {
+        if (ws[j] > maxW) maxW = ws[j];
+      }
+    }
+    return Math.min(30, maxW + 2);   // 留两周余量
+  }
 
   function settings() { return DM.store.get('settings'); }
   function courses() { return DM.store.get('courses'); }
@@ -27,12 +42,9 @@
   }
 
   function timeRange(c) {
-    var st = settings();
-    var s = st.slotTimes[c.startSlot - 1] || '';
-    var e = st.slotTimes[c.endSlot - 1] || '';
-    if (!s) return '';
-    var endMin = U.hhmmToMin(e) + 45;
-    return s + '–' + U.minToHHMM(endMin);
+    var m = DM.logic.courseSpan(c, settings());
+    if (!m) return '';
+    return U.minToHHMM(m.start) + '–' + U.minToHHMM(m.end);
   }
 
   function weekText(weeks) {
@@ -182,7 +194,7 @@
       startOpts += opt(s, c.startSlot, s + ' 节');
       endOpts += opt(s, c.endSlot, s + ' 节');
     }
-    for (var w = 1; w <= TODAY_LIMIT; w++) {
+    for (var w = 1; w <= weekLimit(); w++) {
       var on = c.weeks.indexOf(w) >= 0;
       weeksHtml += '<button type="button" class="wk' + (on ? ' is-on' : '') + '" data-w="' + w + '">' + w + '</button>';
     }
@@ -226,21 +238,25 @@
     return DM.logic.findOverlap(courses(), data, exceptId);
   }
 
-  function readForm(aside) {
+  function readForm(aside, origin) {
     var weeks = [];
+    var shown = {};
     var wks = aside.querySelectorAll('.wk');
     for (var i = 0; i < wks.length; i++) {
-      if (wks[i].classList.contains('is-on')) {
-        weeks.push(+wks[i].getAttribute('data-w'));
+      var w = +wks[i].getAttribute('data-w');
+      shown[w] = true;
+      if (wks[i].classList.contains('is-on')) weeks.push(w);
+    }
+
+    // 编辑时把页面上没渲染出来的周次原样保留，避免超上限的老数据被悄悄删掉
+    if (origin && origin.weeks) {
+      for (var k = 0; k < origin.weeks.length; k++) {
+        var ow = origin.weeks[k];
+        if (!shown[ow] && weeks.indexOf(ow) < 0) weeks.push(ow);
       }
     }
-    var dbg = {
-      total: wks.length,
-      on: weeks.length,
-      weeks: weeks.slice(),
-      first: wks.length ? wks[0].getAttribute('data-w') : null
-    };
-    try { localStorage.setItem('dm:debug', JSON.stringify(dbg)); } catch (e) { /* 诊断用，失败忽略 */ }
+    weeks.sort(function (a, b) { return a - b; });
+
     return {
       name: (aside.querySelector('[name=name]').value || '').trim(),
       teacher: (aside.querySelector('[name=teacher]').value || '').trim(),
@@ -298,7 +314,7 @@
       if (e.target.closest('[data-act="cancel"]')) { DM.ui.closeDrawer(); return; }
       if (!e.target.closest('[data-act="save"]')) return;
 
-      var data = readForm(aside);
+      var data = readForm(aside, isEdit ? origin : null);
       var err = DM.logic.validateCourse(data);
       if (err) { DM.ui.toast(err); return; }
 
@@ -376,8 +392,8 @@
         if (a === 'new') { openForm(null); return; }
         if (a === 'exams') { DM.exams.open(); return; }
         if (a === 'import') { DM.sheetImport.open(); return; }
-        if (a === 'prev') { viewWeek -= 1; render(); return; }
-        if (a === 'next') { viewWeek += 1; render(); return; }
+        if (a === 'prev') { viewWeek = U.clamp(viewWeek - 1, 1, 30); render(); return; }
+        if (a === 'next') { viewWeek = U.clamp(viewWeek + 1, 1, 30); render(); return; }
         if (a === 'today') { viewWeek = currentWeek(); render(); return; }
       }
       var cblk = e.target.closest('.course');
@@ -394,7 +410,7 @@
     render: render,
     unmount: function () { host = null; },
     // 给测试用
-    _setWeek: function (w) { viewWeek = w; },
+    _setWeek: function (w) { viewWeek = U.clamp(+w || 1, 1, 30); },
     _getWeek: function () { return viewWeek; }
   };
 })(window);

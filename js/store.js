@@ -241,7 +241,7 @@
     if (!U.isObj(raw)) return null;
     var date = /^\d{4}-\d{2}-\d{2}$/.test(raw.date) ? raw.date : null;
     var w = Number(raw.weight);
-    if (!date || !isFinite(w) || w <= 0) return null;
+    if (!date || !isFinite(w) || w < 20 || w > 300) return null;
     function num(v) {
       if (v == null || v === '') return null;
       var n = Number(v);

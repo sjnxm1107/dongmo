@@ -7,7 +7,7 @@
   var U = DM.util;
   var icon = function (n) { return DM.ui.icon(n); };
 
-  var VERSION = '1.7.0';
+  var VERSION = '1.7.1';
 
   function settings() { return DM.store.get('settings'); }
 
@@ -147,7 +147,8 @@
         danger: true
       }).then(function (ok) {
         if (!ok) return;
-        // 不在这里存快照：快照按日期存，先存会把要恢复的那一份覆盖掉
+        // 恢复前先把当前数据存成今天的快照，误点了还能退回来
+        try { DM.store.forceSnapshot(); } catch (e) { /* 存快照失败不阻止恢复 */ }
         DM.store.restoreSnapshot(date);
         DM.ui.toast('已恢复，正在刷新');
         setTimeout(function () { location.reload(); }, 500);
@@ -191,6 +192,21 @@
       '<div class="field">' +
       '<label class="field__label" for="s-start">开学日（第 1 周的周一）</label>' +
       '<input class="input" type="date" id="s-start" value="' + U.esc(st.termStart) + '">' +
+      '</div>' +
+      '<div class="row">' +
+      '<div class="field"><label class="field__label" for="s-height">身高 (cm)</label>' +
+      '<input class="input" type="number" id="s-height" min="100" max="250" value="' +
+      U.esc(String(st.height || 173)) + '"></div>' +
+      '<div class="field"><label class="field__label" for="s-age">年龄</label>' +
+      '<input class="input" type="number" id="s-age" min="5" max="100" value="' +
+      U.esc(String(st.age || 20)) + '"></div>' +
+      '</div>' +
+      '<div class="field">' +
+      '<label class="field__label" for="s-sex">性别（体脂公式用）</label>' +
+      '<select class="select" id="s-sex">' +
+      '<option value="1"' + (st.sex !== 0 ? ' selected' : '') + '>男</option>' +
+      '<option value="0"' + (st.sex === 0 ? ' selected' : '') + '>女</option>' +
+      '</select>' +
       '</div>' +
       '<div class="field">' +
       '<span class="field__label">节次时间</span>' + slotInputs() +
@@ -239,6 +255,13 @@
       st.termName = name || st.termName;
       st.termStart = start;
       st.slotTimes = times;
+
+      var h = parseInt(box.querySelector('#s-height').value, 10);
+      var age = parseInt(box.querySelector('#s-age').value, 10);
+      if (isFinite(h) && h >= 100 && h <= 250) st.height = h;
+      if (isFinite(age) && age >= 5 && age <= 100) st.age = age;
+      st.sex = box.querySelector('#s-sex').value === '0' ? 0 : 1;
+
       DM.store.save('settings');
       DM.ui.closeModal();
       DM.renderCurrent();

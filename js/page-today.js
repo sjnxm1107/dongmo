@@ -425,6 +425,12 @@
     unmount: function () { host = null; editingId = null; },
     onEsc: function () {
       if (editingId) { editingId = null; render(); return true; }
+
+      // 输入框正在输入：Esc 清空它（PRD D1）
+      var active = document.activeElement;
+      if (active && active.classList && active.classList.contains('add__input')) {
+        if (active.value) { active.value = ''; return true; }
+      }
       return false;
     },
     // 给测试用

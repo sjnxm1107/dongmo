@@ -21,7 +21,7 @@
 
   function todayAll() { return DM.logic.plansOn(plans(), U.todayStr()); }
   function todayOpen() {
-    return todayAll().filter(function (p) { return !p.done; });
+    return todayAll().filter(function (p) { return !DM.logic.planDone(p); });
   }
   function todayCourses() { return DM.logic.coursesOn(courses(), settings(), new Date()); }
   function workout() { return DM.logic.todayWorkout(fitness(), new Date()); }
@@ -99,7 +99,8 @@
 
     var rows = list.map(function (c) {
       var st = DM.logic.courseStatus(c, settings(), now);
-      var time = (settings().slotTimes[c.startSlot - 1] || '');
+      var span = DM.logic.courseSpan(c, settings());
+      var time = span ? U.minToHHMM(span.start) : '';
       var state = '';
       if (st === 'now') state = '<span class="tag tag--ok">进行中</span>';
       else if (st === 'next') {
@@ -137,6 +138,13 @@
     var checked = checkedInToday();
     var logs = fitness().logs;
 
+    // 今天最后一次打卡，用来显示练了多久
+    var lastLog = null;
+    var today = U.todayStr();
+    for (var li = logs.length - 1; li >= 0; li--) {
+      if (logs[li].date === today) { lastLog = logs[li]; break; }
+    }
+
     if (w.rest) {
       return '<section class="card">' +
         '<div class="card__head">' +
@@ -145,7 +153,7 @@
         '</div>' +
         '<div class="card__body"><div class="empty">今天是休息日。<br>本周已练 ' +
         DM.logic.countInWeek(logs, new Date()) + ' 次。</div></div>' +
-        '<div class="card__foot"><button type="button" class="card__more" data-go="fitness">训练计划 →</button></div>' +
+        '<div class="card__foot"><button type="button" class="card__more" data-go="fitness" data-plan="1">训练计划 →</button></div>' +
         '</section>';
     }
 
@@ -155,8 +163,9 @@
         '<button type="button" class="card__title" data-go="fitness">今日训练</button>' +
         '<span class="card__meta">' + U.esc(w.label || '训练') + '</span>' +
         '</div>' +
-        '<div class="card__body"><div class="empty">今天练完了。<br>本周已练 ' +
-        DM.logic.countInWeek(logs, new Date()) + ' 次。</div></div>' +
+        '<div class="card__body"><div class="empty">今天练完了。' +
+        (lastLog && lastLog.minutes ? '<br>练了 ' + lastLog.minutes + ' 分钟' : '') +
+        '<br>本周已练 ' + DM.logic.countInWeek(logs, new Date()) + ' 次。</div></div>' +
         '<div class="card__foot"><button type="button" class="btn btn--sm" data-go="fitness" data-tab="logs">查看记录</button></div>' +
         '</section>';
     }
@@ -175,7 +184,7 @@
       '<span class="card__meta">' + U.esc(w.label || '训练') + ' · ' + w.exercises.length + ' 个动作</span>' +
       '</div>' +
       '<div class="card__body">' + exs + more + '</div>' +
-      '<div class="card__foot"><button type="button" class="btn btn--sm btn--primary" data-go="fitness">去打卡</button></div>' +
+      '<div class="card__foot"><button type="button" class="btn btn--sm btn--primary" data-go="fitness" data-tab="today">去打卡</button></div>' +
       '</section>';
   }
 
@@ -199,7 +208,7 @@
         '</section>';
     }
 
-    var arrow = delta == null ? '' : (delta > 0 ? '↑' : (delta < 0 ? '↓' : '—'));
+    var arrow = delta == null ? '' : (delta > 0 ? '↑' : (delta < 0 ? '↓' : ''));
     var cls = delta == null ? 'dim' : (delta > 0 ? 'is-up' : (delta < 0 ? 'is-down' : 'dim'));
 
     var g = DM.logic.chartPath(series, 300, 64, 8);
@@ -220,7 +229,8 @@
       '<div class="wrow">' +
       '<b class="wnum">' + last.weight.toFixed(1) + '</b>' +
       '<span class="wunit">kg</span>' +
-      (delta == null ? '' : '<span class="' + cls + ' wdelta">' + Math.abs(delta).toFixed(1) + arrow + '</span>') +
+      (delta == null ? '' : '<span class="' + cls + ' wdelta">' +
+        (delta === 0 ? '—' : arrow + Math.abs(delta).toFixed(1)) + '</span>') +
       '<span class="dim wdate">' + last.date.slice(5).replace('-', '/') + '</span>' +
       '</div>' +
       svg +
@@ -236,9 +246,12 @@
   function tplDateBlock() {
     var now = new Date();
     var lunar = (DM.lunar && DM.lunar.text) ? DM.lunar.text(now) : '';
+    var st = DM.store.get('settings');
+    var week = U.weekOf(now, st.termStart);
+    var weekTxt = (week >= 1 && week <= 30) ? ' · 第 ' + week + ' 周' : '';
     return '<div class="hdate">' +
       '<div class="hdate__day">' + (now.getMonth() + 1) + '月' + now.getDate() + '日</div>' +
-      '<div class="hdate__sub">' + U.weekdayCN(now) + (lunar ? ' · ' + lunar : '') + '</div>' +
+      '<div class="hdate__sub">' + U.weekdayCN(now) + (lunar ? ' · ' + lunar : '') + weekTxt + '</div>' +
       '</div>';
   }
 
@@ -370,6 +383,9 @@
         if (wantTab && DM.page.fitness && DM.page.fitness._setTab) {
           DM.page.fitness._setTab(wantTab);
           DM.page.fitness.render();
+        }
+        if (goEl.dataset.plan && DM.page.fitness && DM.page.fitness._openPlan) {
+          DM.page.fitness._openPlan();
         }
         return;
       }

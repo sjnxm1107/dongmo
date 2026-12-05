@@ -59,6 +59,13 @@
     if (box) box.innerHTML = tplList();
   }
 
+  /** 考试改动后：抽屉 + 课程表网格的「考」+ 首页都要跟着变 */
+  function afterChange() {
+    refreshDrawer();
+    if (DM.page.courses && DM.page.courses.render) DM.page.courses.render();
+    if (DM.page.home && DM.page.home.render) DM.page.home.render();
+  }
+
   /* ---------------- 抽屉 ---------------- */
 
   function open() {
@@ -147,7 +154,7 @@
 
       DM.store.save('exams');
       DM.ui.closeModal();
-      refreshDrawer();
+      afterChange();
       DM.ui.toast(isNew ? '加了一场考试' : '改好了');
     });
   }
@@ -162,12 +169,11 @@
 
     var removed = list.splice(idx, 1)[0];
     DM.store.save('exams');
-    refreshDrawer();
-
+    afterChange();
     DM.ui.undo('已删掉这场考试', function () {
       exams().splice(idx, 0, removed);
       DM.store.save('exams');
-      refreshDrawer();
+      afterChange();
     });
   }
 

@@ -252,6 +252,16 @@ t('planUnbump：减完再加回来', () => {
   eq(p.target.cur, 5);
 });
 
+t('planProgress：带 target 且已满的算已完成', () => {
+  const list = [
+    { done: false, target: { cur: 10, total: 10 } },
+    { done: true },
+    { done: false }
+  ];
+  eq(L.planProgress(list).done, 2);
+  eq(L.planProgress(list).percent, 67);
+});
+
 console.log('');
 for (const f of fails) console.log('  FAIL  ' + f.name + '\n        ' + f.msg);
 console.log('  通过 ' + pass + ' / 失败 ' + fails.length + ' / 共 ' + (pass + fails.length));

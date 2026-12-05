@@ -77,14 +77,15 @@
 
     if (e.key === 'Escape') {
       if (DM.ui.handleEsc()) { e.preventDefault(); return; }
-      if (!typing && DM.page[current] && DM.page[current].onEsc) {
+      // 输入框里也交给页面处理（比如清空输入框）
+      if (DM.page[current] && DM.page[current].onEsc) {
         if (DM.page[current].onEsc()) e.preventDefault();
       }
       return;
     }
 
     if (typing || e.metaKey || e.ctrlKey || e.altKey) return;
-    var idx = ['1', '2', '3', '4'].indexOf(e.key);
+    var idx = ['1', '2', '3', '4', '5'].indexOf(e.key);
     if (idx >= 0) { e.preventDefault(); go(PAGES[idx].key); }
   }
 

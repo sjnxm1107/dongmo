@@ -14,7 +14,6 @@
   var tab = 'body';          // 进来先看身体数据
   var draft = null;          // 未提交的今日打卡草稿
   var partialOk = false;     // 部分勾选时是否已提示过一次
-  var bodyRange = 30;        // 30 / 90 / 0(全部)
 
   var METRICS = [
     ['weight', '体重', 'kg'],
@@ -24,7 +23,6 @@
     ['chest', '胸围', 'cm'],
     ['arm', '臂围', 'cm']
   ];
-  var metric = 'weight';
 
   function fitness() { return DM.store.get('fitness'); }
   function bodyData() { return DM.store.get('body'); }
@@ -148,10 +146,15 @@
       var l = todays[todays.length - 1];
       return '<div class="fit-card">' +
         '<div class="fit-card__head"><b>今天已经练完了</b>' +
-        '<span class="tag tag--ok">' + U.esc(l.label || '训练') + '</span></div>' +
+        '<span class="tag tag--ok">' + U.esc(l.label || '训练') + '</span>' +
+        (todays.length > 1 ? '<span class="dim">今天第 ' + todays.length + ' 次</span>' : '') +
+        '</div>' +
         '<div class="fit-card__body"><p class="dim">' + l.exercises.length + ' 个动作' +
         (l.minutes ? ' · ' + l.minutes + ' 分钟' : '') + (l.note ? ' · ' + U.esc(l.note) : '') + '</p></div>' +
-        '<div class="fit-card__foot"><button class="btn" type="button" data-act="go-logs">查看记录</button></div>' +
+        '<div class="fit-card__foot">' +
+        '<button class="btn btn--ghost" type="button" data-act="go-logs">查看记录</button>' +
+        '<button class="btn btn--primary" type="button" data-act="again">再练一次</button>' +
+        '</div>' +
         '</div>';
     }
 
@@ -215,22 +218,6 @@
   }
 
   /* ---------------- 训练计划 ---------------- */
-
-  function tplPlan() {
-    var f = fitness();
-    var rows = '';
-    for (var d = 1; d <= 7; d++) {
-      var day = DM.logic.dayPlan(f, d);
-      var isToday = DM.logic.dayIndex(new Date()) === d;
-      rows += '<div class="pday' + (isToday ? ' is-today' : '') + '" data-day="' + d + '">' +
-        '<span class="pday__day">' + U.WEEK_CN[d % 7] + '</span>' +
-        '<span class="pday__label">' + (day.rest ? '休息' : U.esc(day.label || '训练')) + '</span>' +
-        '<span class="pday__meta">' + (day.rest ? '' : day.exercises.length + ' 个动作') + '</span>' +
-        '<button class="btn btn--sm" type="button" data-act="edit-day">编辑</button>' +
-        '</div>';
-    }
-    return '<div class="fit-card"><div class="fit-card__body">' + rows + '</div></div>';
-  }
 
   /** 训练计划总览：列出七天，点一天去改 */
   function openPlanEditor() {
@@ -334,9 +321,13 @@
       }
       if (!rest && !list.length) { DM.ui.toast('不是休息日的话，至少加一个动作'); return; }
 
+      // 加动作了就不算休息日，否则动作会被藏起来
+      var autoRest = rest && !list.length;
+      if (rest && list.length) DM.ui.toast('有动作，已自动取消「休息日」');
+
       fitness().weekPlan[dayIdx] = {
         label: name.slice(0, 10),
-        rest: rest || !list.length,
+        rest: autoRest,
         exercises: list
       };
       DM.store.save('fitness');
@@ -560,7 +551,7 @@
 
       var date = box.querySelector('#bdate').value || today;
       var w = parseFloat(box.querySelector('#bweight').value);
-      if (!isFinite(w) || w <= 0) { DM.ui.toast('体重填一个正数'); return; }
+      if (!isFinite(w) || w < 20 || w > 300) { DM.ui.toast('体重填 20–300 之间的数'); return; }
 
       function num(sel) {
         var v = parseFloat(box.querySelector(sel).value);
@@ -586,8 +577,12 @@
 
       DM.store.save('body');
       DM.ui.closeModal();
-      render();
-      DM.ui.toast(idx >= 0 ? '已更新今天的记录' : '已记录');
+      if (host) render();
+      if (DM.page.home && DM.page.home.render) DM.page.home.render();
+
+      var isToday = date === U.todayStr();
+      var label = isToday ? '今天' : date.slice(5).replace('-', '/');
+      DM.ui.toast(idx >= 0 ? '已更新 ' + label + ' 的记录' : '已记录');
     });
   }
 
@@ -696,7 +691,6 @@
 
   function renderTab() {
     if (tab === 'today') return tplToday();
-    if (tab === 'plan') return tplPlan();
     if (tab === 'logs') return tplLogs();
     return tplBody();
   }
@@ -815,12 +809,6 @@
         return;
       }
 
-      var metricBtn = e.target.closest('[data-metric]');
-      if (metricBtn) { metric = metricBtn.dataset.metric; render(); return; }
-
-      var rangeBtn = e.target.closest('[data-range]');
-      if (rangeBtn) { bodyRange = +rangeBtn.dataset.range; render(); return; }
-
       var actEl = e.target.closest('[data-act]');
       if (!actEl) return;
       var act = actEl.dataset.act;
@@ -849,6 +837,7 @@
       if (act === 'stop-timer') { clearTimer(); render(); return; }
       if (act === 'use-demo') { useDemo(); return; }
       if (act === 'go-logs') { tab = 'logs'; render(); return; }
+      if (act === 'again') { draft = null; partialOk = false; clearTimer(); render(); DM.ui.toast('再来一轮'); return; }
       if (act === 'edit-day') {
         var pday = e.target.closest('.pday');
         openDayEditor(+pday.dataset.day);
@@ -874,10 +863,11 @@
     mount: mount,
     render: render,
     unmount: function () { host = null; stopTimerTick(); stopSpeak(true); },
-    // 给测试用
+    // 给首页和测试用
     _setTab: function (t) { tab = t; },
     _tab: function () { return tab; },
     _resetDraft: function () { draft = null; partialOk = false; },
-    _openBodyForm: openBodyForm
+    _openBodyForm: openBodyForm,
+    _openPlan: openPlanEditor
   };
 })(window);
