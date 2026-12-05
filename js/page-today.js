@@ -105,6 +105,7 @@
 
     return '<li class="' + cls + '" data-id="' + U.esc(p.id) + '">' +
       '<button class="plan__star" type="button" data-act="star" aria-label="标为重要">' + icon(star) + '</button>' +
+      (p.time ? '<span class="plan__time">' + U.esc(p.time) + '</span>' : '') +
       textHtml +
       progHtml(p) +
       (p.carriedFrom ? '<span class="plan__carried">← 昨天</span>' : '') +
@@ -262,6 +263,7 @@
       id: U.uid('p'),
       date: date,
       text: t.slice(0, 100),
+      time: opts.time && /^\d{2}:\d{2}$/.test(opts.time) ? opts.time : null,
       target: target,
       dueNote: '',
       important: false,
@@ -295,8 +297,11 @@
       '<input class="input" type="date" id="c-date" value="' + U.todayStr() + '" disabled></div>' +
       '</div>' +
       '<div class="row">' +
+      '<div class="field"><label class="field__label" for="c-time">几点（可不填）</label>' +
+      '<input class="input" type="time" id="c-time"></div>' +
       '<div class="field"><label class="field__label" for="c-cur">已经做到</label>' +
       '<input class="input" type="number" id="c-cur" min="0" max="999" value="0"></div>' +
+      '</div>' +
       '<div class="field"><label class="field__label" for="c-total">总共（0 = 不记进度）</label>' +
       '<input class="input" type="number" id="c-total" min="0" max="999" value="0"></div>' +
       '</div>';
@@ -336,7 +341,10 @@
         target = { cur: Math.max(0, Math.min(total, cur)), total: total };
       }
 
-      addPlan(text, { date: date, target: target });
+      var timeRaw = String(box.querySelector('#c-time').value || '');
+      var time = /^\d{2}:\d{2}$/.test(timeRaw) ? timeRaw : null;
+
+      addPlan(text, { date: date, target: target, time: time });
       DM.ui.closeModal();
       DM.ui.toast(date === null ? '加进长期了' : '加上了');
     });

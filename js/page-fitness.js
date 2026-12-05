@@ -72,9 +72,9 @@
 
   function tplTabs() {
     var items = [
+      ['body', '身体数据'],
       ['today', '今日训练'],
-      ['logs', '打卡记录'],
-      ['body', '身体数据']
+      ['logs', '打卡记录']
     ];
     return '<div class="tabs">' + items.map(function (it) {
       return '<button type="button" class="tab' + (tab === it[0] ? ' is-active' : '') +

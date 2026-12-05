@@ -400,6 +400,8 @@
       if (actEl.dataset.act === 'next-quote') {
         quoteOffset += 1;
         render();
+        var qEl = host.querySelector('.quote');
+        if (qEl) qEl.classList.add('is-swap');
         return;
       }
       if (actEl.dataset.act === 'open-exams') {

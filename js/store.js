@@ -169,6 +169,7 @@
       id: s(raw.id) || U.uid('p'),
       date: date,
       text: text,
+      time: /^\d{2}:\d{2}$/.test(String(raw.time || '')) ? String(raw.time) : null,
       target: target,
       dueNote: s(raw.dueNote, 20),
       important: !!raw.important,
