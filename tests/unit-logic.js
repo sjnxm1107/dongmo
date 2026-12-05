@@ -269,6 +269,82 @@ t('bodyMetric：取指定指标并跳过没填的', () => {
   eq(L.bodyMetric(body, 'chest').length, 0);
 });
 
+/* ---------- v1.2：特殊时间规则 ---------- */
+
+const HUIWEN34 = {
+  id: 'c-hw34', name: '电子政务', teacher: '王丽丽', location: '汇文楼-463',
+  day: 1, startSlot: 3, endSlot: 4, weeks: [], note: ''
+};
+const NORMAL34 = {
+  id: 'c-n34', name: '程序设计基础', teacher: '欧阳鹏', location: '1号楼-4i',
+  day: 2, startSlot: 3, endSlot: 4, weeks: [], note: ''
+};
+const HUIWEN12 = {
+  id: 'c-hw12', name: '龙江记忆', teacher: '朱天梅', location: '汇文楼-646',
+  day: 4, startSlot: 1, endSlot: 2, weeks: [], note: ''
+};
+
+t('timeRule：汇文楼 + 3-4 节命中 10:20-11:55', () => {
+  const r = L.timeRule(HUIWEN34);
+  ok(r, '应命中');
+  eq(r.start, '10:20');
+  eq(r.end, '11:55');
+});
+
+t('timeRule：汇文楼但只有 1-2 节，不命中', () => {
+  eq(L.timeRule(HUIWEN12), null);
+});
+
+t('timeRule：3-4 节但不在汇文楼，不命中', () => {
+  eq(L.timeRule(NORMAL34), null);
+});
+
+t('timeRule：location 为空不报错', () => {
+  eq(L.timeRule({ startSlot: 3, endSlot: 4 }), null);
+});
+
+t('courseSpan：命中规则用 10:20-11:55', () => {
+  const sp = L.courseSpan(HUIWEN34, SETTINGS);
+  eq(sp.start, 620);
+  eq(sp.end, 715);
+  eq(sp.custom, true);
+});
+
+t('courseSpan：没命中按节次表，10:00-11:40', () => {
+  const sp = L.courseSpan(NORMAL34, SETTINGS);
+  eq(sp.start, 600);
+  eq(sp.end, 700);
+  eq(sp.custom, false);
+});
+
+t('coursesAt：10:10 汇文楼 3-4 节还没开始', () => {
+  eq(L.coursesAt([HUIWEN34], SETTINGS, new Date(2026, 11, 7, 10, 10)).length, 0);
+});
+
+t('coursesAt：10:30 汇文楼 3-4 节在上课', () => {
+  eq(L.coursesAt([HUIWEN34], SETTINGS, new Date(2026, 11, 7, 10, 30)).length, 1);
+});
+
+t('coursesAt：普通 3-4 节 10:10 已经在上了', () => {
+  eq(L.coursesAt([NORMAL34], SETTINGS, new Date(2026, 11, 8, 10, 10)).length, 1);
+});
+
+t('coursesAt：11:45 汇文楼那节还在上（普通课已下课）', () => {
+  eq(L.coursesAt([HUIWEN34], SETTINGS, new Date(2026, 11, 7, 11, 45)).length, 1);
+  eq(L.coursesAt([NORMAL34], SETTINGS, new Date(2026, 11, 8, 11, 45)).length, 0);
+});
+
+t('courseBanner：命中规则的课，「下一节」显示 10:20 而不是 10:00', () => {
+  const b = L.courseBanner([HUIWEN34], SETTINGS, new Date(2026, 11, 7, 9, 0));
+  eq(b.state, 'next');
+  ok(b.text.indexOf('10:20') > 0, '应显示 10:20，实际：' + b.text);
+});
+
+t('courseStatus：命中规则后 09:50 是 next，10:30 是 now', () => {
+  eq(L.courseStatus(HUIWEN34, SETTINGS, new Date(2026, 11, 7, 9, 50)), 'next');
+  eq(L.courseStatus(HUIWEN34, SETTINGS, new Date(2026, 11, 7, 10, 30)), 'now');
+});
+
 /* ---------- 汇总 ---------- */
 console.log('');
 for (const f of fails) console.log('  FAIL  ' + f.name + '\n        ' + f.msg);

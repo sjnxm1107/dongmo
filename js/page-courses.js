@@ -39,6 +39,17 @@
     if (!weeks || !weeks.length) return '每周';
     return U.ranges(weeks);
   }
+
+  /** 同一门课永远同一个颜色：按课名散列取 1-8（同名不同时段也统一） */
+  function colorClass(name) {
+    var s = String(name || '');
+    var h = 2166136261;
+    for (var i = 0; i < s.length; i++) {
+      h ^= s.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return 'course--c' + ((h >>> 0) % 8 + 1);
+  }
   /* ---------------- 模板 ---------------- */
 
   function tplHead() {
@@ -46,6 +57,8 @@
       '<h1 class="page__title">课程表</h1>' +
       '<span class="page__sub">' + U.esc(settings().termName) + '</span>' +
       '<div class="page__tools">' +
+      '<button class="btn" data-act="exams" type="button">' + icon('bulb') + '<span>考试</span></button>' +
+      '<button class="btn" data-act="import" type="button"><span>导入课表</span></button>' +
       '<button class="btn btn--primary" data-act="new" type="button">' +
       icon('plus') + '<span>新建课程</span></button>' +
       '</div></div>';
@@ -79,12 +92,20 @@
 
     var html = '<div class="grid-wrap"><div class="grid" style="--rows:' + rows + '">';
 
+    var examsAll = DM.store.get('exams');
+
     html += '<div class="grid__corner"></div>';
     for (var d = 0; d < 7; d++) {
       var isToday = isThisWeek && U.isSameDay(dates[d], today);
+      var dayExams = DM.logic.examsOn(examsAll, U.dateStr(dates[d]));
+      var examMark = dayExams.length
+        ? '<span class="grid__exam' + (dayExams.length > 1 ? ' is-many' : '') + '"' +
+        ' data-act="exams" title="' + dayExams.length + ' 场考试">考</span>'
+        : '';
       html += '<div class="grid__head' + (isToday ? ' is-today' : '') + '">' +
         '<b>' + U.weekdayCN(dates[d]).replace('周', '') + '</b>' +
         '<span>' + (dates[d].getMonth() + 1) + '/' + dates[d].getDate() + '</span>' +
+        examMark +
         '</div>';
     }
 
@@ -106,10 +127,17 @@
       DM.logic.coursesAt(courses(), st, today).forEach(function (c) { nowIds[c.id] = true; });
     }
 
-    coursesOfWeek(w).forEach(function (c) {
-      html += '<button type="button" class="course' + (nowIds[c.id] ? ' is-now' : '') +
+    var st2 = settings();
+    coursesOfWeek(w).slice().sort(function (a, b) {
+      return a.startSlot - b.startSlot || a.day - b.day;
+    }).forEach(function (c) {
+      var sp = DM.logic.courseSpan(c, st2);
+      var base = U.hhmmToMin(st2.slotTimes[c.startSlot - 1] || '00:00');
+      var startLine = c.startSlot + (sp.start - base) / 45;
+      var lines = (sp.end - sp.start) / 45;
+      html += '<button type="button" class="course ' + colorClass(c.name) + (nowIds[c.id] ? ' is-now' : '') +
         '" data-id="' + U.esc(c.id) + '" ' +
-        'style="grid-row:' + (c.startSlot + 1) + '/' + (c.endSlot + 2) + ';grid-column:' + (c.day + 1) + '">' +
+        'style="--col:' + (c.day - 1) + ';--top:' + startLine.toFixed(3) + ';--h:' + lines.toFixed(3) + '">' +
         '<span class="course__name">' + U.esc(c.name) + '</span>' +
         (c.teacher ? '<span class="course__meta">' + U.esc(c.teacher) + '</span>' : '') +
         (c.location ? '<span class="course__meta">' + U.esc(c.location) + '</span>' : '') +
@@ -346,6 +374,8 @@
       if (act) {
         var a = act.dataset.act;
         if (a === 'new') { openForm(null); return; }
+        if (a === 'exams') { DM.exams.open(); return; }
+        if (a === 'import') { DM.sheetImport.open(); return; }
         if (a === 'prev') { viewWeek -= 1; render(); return; }
         if (a === 'next') { viewWeek += 1; render(); return; }
         if (a === 'today') { viewWeek = currentWeek(); render(); return; }

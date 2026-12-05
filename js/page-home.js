@@ -215,6 +215,40 @@
       '</div>';
   }
 
+  /* ---------------- 考试倒计时 ---------------- */
+
+  function tplExamCard() {
+    var now = new Date();
+    var up = DM.logic.examsUpcoming(DM.store.get('exams'), now);
+    var next = up[0] || null;
+
+    var head = '<div class="card__head">' +
+      '<button type="button" class="card__title" data-go="courses">考试</button>' +
+      '<span class="card__meta">' + up.length + ' 场</span>' +
+      '</div>';
+
+    if (!next) {
+      return '<section class="card">' + head +
+        '<div class="card__body"><div class="empty">还没有考试安排。</div></div>' +
+        '<div class="card__foot"><button type="button" class="card__more" data-go="courses">去加一场 →</button></div>' +
+        '</section>';
+    }
+
+    var cd = DM.logic.examCountdown(next, now);
+    var d = U.parseDate(next.date);
+    var when = d ? (d.getMonth() + 1) + '月' + d.getDate() + '日' : next.date;
+
+    return '<section class="card">' + head +
+      '<div class="card__body">' +
+      '<div class="examcd is-' + (cd ? cd.state : 'far') + '">' + U.esc(cd ? cd.text : '') + '</div>' +
+      '<div class="examrow">' + when + ' ' + U.esc(next.start) + '</div>' +
+      '<div class="examrow examrow--name">' + U.esc(next.course) + '</div>' +
+      (next.location ? '<div class="examrow dim">' + U.esc(next.location) + '</div>' : '') +
+      '</div>' +
+      '<div class="card__foot"><button type="button" class="card__more" data-go="courses">全部 →</button></div>' +
+      '</section>';
+  }
+
   /* ---------------- 拾念快速记录 ---------------- */
 
   function tplIdeas() {
@@ -252,7 +286,7 @@
       '<div class="home-date">' + U.dateCN(now) + '</div>' +
       '<div class="home-sum">' + summary() + '</div>' +
       '</div>' +
-      '<div class="cards">' + tplPlanCard() + tplCourseCard() + tplFitnessCard() + '</div>' +
+      '<div class="cards">' + tplPlanCard() + tplCourseCard() + tplFitnessCard() + tplExamCard() + '</div>' +
       tplIdeas() +
       tplBodyLine();
   }

@@ -58,7 +58,7 @@
       .sort(function (a, b) { return a.startSlot - b.startSlot; });
   }
 
-  /** 课程时间区间（分钟）：{ start, end } */
+  /** 课程时间区间（分钟）：{ start, end } —— 按节次表算，不含特殊情况 */
   function courseMinutes(c, settings) {
     var st = (settings && settings.slotTimes) || [];
     var s = U.hhmmToMin(st[c.startSlot - 1] || '00:00');
@@ -66,9 +66,37 @@
     return { start: s, end: e };
   }
 
+  /* ---------- 特殊时间规则 ---------- */
+  /* 现实里有些课不按节次表走，比如汇文楼的 3-4 节课实际是 10:20-11:55。
+   * 规则只影响「显示位置」和「算不算在上课」，课程数据里的节次保持原样。 */
+
+  var TIME_RULES = [
+    { building: '汇文楼', slotFrom: 3, slotTo: 4, start: '10:20', end: '11:55' }
+  ];
+
+  /** 这门课命中哪条特殊规则；没命中返回 null */
+  function timeRule(course) {
+    var loc = String((course && course.location) || '');
+    for (var i = 0; i < TIME_RULES.length; i++) {
+      var r = TIME_RULES[i];
+      if (loc.indexOf(r.building) >= 0 && course.startSlot === r.slotFrom && course.endSlot === r.slotTo) {
+        return r;
+      }
+    }
+    return null;
+  }
+
+  /** 显示用的时间区间：命中规则就用规则时间 */
+  function courseSpan(c, settings) {
+    var r = timeRule(c);
+    if (r) return { start: U.hhmmToMin(r.start), end: U.hhmmToMin(r.end), custom: true };
+    var m = courseMinutes(c, settings);
+    return { start: m.start, end: m.end, custom: false };
+  }
+
   /** 'now' 进行中 / 'next' 还没上 / 'done' 已结束 */
   function courseStatus(c, settings, now) {
-    var m = courseMinutes(c, settings);
+    var m = courseSpan(c, settings);
     var cur = now.getHours() * 60 + now.getMinutes();
     if (cur >= m.start && cur < m.end) return 'now';
     if (cur < m.start) return 'next';
@@ -77,7 +105,7 @@
 
   /** 距离某节课开始还有多少分钟（负数表示已开始） */
   function minutesUntil(c, settings, now) {
-    var m = courseMinutes(c, settings);
+    var m = courseSpan(c, settings);
     var cur = now.getHours() * 60 + now.getMinutes();
     return m.start - cur;
   }
@@ -273,7 +301,7 @@
     var list = coursesOn(courses, settings, now);
     var cur = now.getHours() * 60 + now.getMinutes();
     return list.filter(function (c) {
-      var m = courseMinutes(c, settings);
+      var m = courseSpan(c, settings);
       return cur >= m.start && cur < m.end;
     });
   }
@@ -286,7 +314,7 @@
     var i, m;
 
     for (i = 0; i < list.length; i++) {
-      m = courseMinutes(list[i], settings);
+      m = courseSpan(list[i], settings);
       if (cur >= m.start && cur < m.end) {
         return {
           state: 'now',
@@ -300,13 +328,12 @@
     if (!list.length) return { state: 'none', text: '今天没课', course: null };
 
     for (i = 0; i < list.length; i++) {
-      m = courseMinutes(list[i], settings);
+      m = courseSpan(list[i], settings);
       if (cur < m.start) {
-        var at = (settings.slotTimes[list[i].startSlot - 1] || '') + '';
         return {
           state: 'next',
           course: list[i],
-          text: '下一节 ' + at + ' · ' + list[i].name + ' · ' + (list[i].location || '教室未填') +
+          text: '下一节 ' + U.minToHHMM(m.start) + ' · ' + list[i].name + ' · ' + (list[i].location || '教室未填') +
             ' · ' + fmtLeft(m.start - cur) + '后'
         };
       }
@@ -324,6 +351,56 @@
       .map(function (l) { return { date: l.date, minutes: l.minutes }; });
   }
 
+  /* ---------- 考试 ---------- */
+
+  /** 还没考完的考试，按时间升序 */
+  function examsUpcoming(exams, now) {
+    var cur = now || new Date();
+    return (exams || []).filter(function (e) {
+      var d = U.parseDate(e.date);
+      if (!d) return false;
+      var end = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+      end.setMinutes(U.hhmmToMin(e.end || '23:59'));
+      return end.getTime() > cur.getTime();
+    }).slice().sort(function (a, b) {
+      return (a.date + ' ' + a.start).localeCompare(b.date + ' ' + b.start);
+    });
+  }
+
+  /**
+   * 倒计时：{ days, state: 'past'|'today'|'soon'|'far', text }
+   * past 已结束 / today 今天（可能还没开始或正在考）/ soon 明天 / far 还有 N 天
+   */
+  function examCountdown(exam, now) {
+    var cur = now || new Date();
+    var d = U.parseDate(exam.date);
+    if (!d) return null;
+
+    var startAt = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+    startAt.setMinutes(U.hhmmToMin(exam.start || '08:00'));
+
+    var endAt = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+    endAt.setMinutes(U.hhmmToMin(exam.end || '10:00'));
+
+    var today = new Date(cur.getFullYear(), cur.getMonth(), cur.getDate());
+    var dayOfExam = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+    var days = Math.round((dayOfExam.getTime() - today.getTime()) / U.DAY_MS);
+
+    if (cur.getTime() > endAt.getTime()) return { days: days, state: 'past', text: '已结束' };
+    if (cur.getTime() >= startAt.getTime()) return { days: 0, state: 'today', text: '今天 · 正在考' };
+    if (days === 0) {
+      var mins = Math.round((startAt.getTime() - cur.getTime()) / 60000);
+      return { days: 0, state: 'today', text: '今天 · ' + fmtLeft(mins) + '后' };
+    }
+    if (days === 1) return { days: 1, state: 'soon', text: '明天' };
+    return { days: days, state: 'far', text: '还有 ' + days + ' 天' };
+  }
+
+  /** 某一天的考试 */
+  function examsOn(exams, dateStr) {
+    return (exams || []).filter(function (e) { return e.date === dateStr; });
+  }
+
   DM.logic = {
     inWeek: inWeek,
     coursesOfWeek: coursesOfWeek,
@@ -334,6 +411,9 @@
     dayIndex: dayIndex,
     coursesOn: coursesOn,
     courseMinutes: courseMinutes,
+    timeRule: timeRule,
+    courseSpan: courseSpan,
+    TIME_RULES: TIME_RULES,
     courseStatus: courseStatus,
     minutesUntil: minutesUntil,
     validateCourse: validateCourse,
@@ -357,6 +437,9 @@
     fmtLeft: fmtLeft,
     coursesAt: coursesAt,
     courseBanner: courseBanner,
-    durationSeries: durationSeries
+    durationSeries: durationSeries,
+    examsUpcoming: examsUpcoming,
+    examCountdown: examCountdown,
+    examsOn: examsOn
   };
 })(typeof window !== 'undefined' ? window : globalThis);

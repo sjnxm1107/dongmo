@@ -8,7 +8,7 @@
 
   var PREFIX = 'dongmo:';
   var VERSION = 1;
-  var SECTIONS = ['settings', 'courses', 'plans', 'fitness', 'body', 'ideas'];
+  var SECTIONS = ['settings', 'courses', 'plans', 'fitness', 'body', 'ideas', 'exams'];
   var SNAP_KEEP = 7;
 
   var DEFAULT_SLOT_TIMES = [
@@ -16,7 +16,7 @@
     '16:00', '16:55', '19:00', '19:55', '20:50', '21:45'
   ];
 
-  var state = { settings: null, courses: [], plans: [], fitness: null, body: [], ideas: [] };
+  var state = { settings: null, courses: [], plans: [], fitness: null, body: [], ideas: [], exams: [] };
   var meta = null;
   var listeners = [];
   var initialized = false;
@@ -265,6 +265,30 @@
     });
   }
 
+  function normalizeExam(raw) {
+    if (!U.isObj(raw)) return null;
+    var course = s(raw.course, 60).trim();
+    var date = s(raw.date, 10);
+    if (!course || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
+    return {
+      id: s(raw.id) || U.uid('e'),
+      course: course,
+      date: date,
+      start: /^\d{2}:\d{2}$/.test(s(raw.start)) ? s(raw.start) : '08:00',
+      end: /^\d{2}:\d{2}$/.test(s(raw.end)) ? s(raw.end) : '10:00',
+      location: s(raw.location, 60).trim(),
+      note: s(raw.note, 100).trim()
+    };
+  }
+
+  /** 考试按日期 + 开始时间升序，最早的在最前 */
+  function normalizeExams(list) {
+    if (!U.isArr(list)) return [];
+    return list.map(normalizeExam).filter(Boolean).sort(function (a, b) {
+      return (a.date + ' ' + a.start).localeCompare(b.date + ' ' + b.start);
+    });
+  }
+
   /* ---------------- 生命周期 ---------------- */
 
   function init() {
@@ -278,6 +302,7 @@
     state.fitness = normalizeFitness(readRaw('fitness', null));
     state.body = normalizeBodyList(readRaw('body', []));
     state.ideas = normalizeIdeas(readRaw('ideas', []));
+    state.exams = normalizeExams(readRaw('exams', []));
 
     // 首次运行：把 seed.js 里的课程灌进来（只灌一次）
     if (!state.courses.length && !meta.seeded && U.isObj(root.DM_SEED)) {
@@ -336,7 +361,8 @@
       plans: U.clone(state.plans),
       fitness: U.clone(state.fitness),
       body: U.clone(state.body),
-      ideas: U.clone(state.ideas)
+      ideas: U.clone(state.ideas),
+      exams: U.clone(state.exams)
     };
   }
 
@@ -393,7 +419,8 @@
       plans: (d.plans || []).length,
       logs: d.fitness && d.fitness.logs ? d.fitness.logs.length : 0,
       body: (d.body || []).length,
-      ideas: (d.ideas || []).length
+      ideas: (d.ideas || []).length,
+      exams: (d.exams || []).length
     };
   }
 
@@ -427,6 +454,7 @@
     if (U.isArr(d.courses) && d.courses.length && !U.isObj(d.courses[0])) return '课程条目格式不对';
     if (U.isArr(d.plans) && d.plans.length && !U.isObj(d.plans[0])) return '计划条目格式不对';
     if (d.ideas != null && !U.isArr(d.ideas)) return '拾念数据格式不对';
+    if (d.exams != null && !U.isArr(d.exams)) return '考试数据格式不对';
     return null;
   }
 
@@ -441,6 +469,7 @@
     state.fitness = normalizeFitness(data.fitness);
     state.body = normalizeBodyList(data.body);
     state.ideas = normalizeIdeas(data.ideas);
+    state.exams = normalizeExams(data.exams);
 
     writeRaw('settings', state.settings);
     writeRaw('courses', state.courses);
@@ -448,6 +477,7 @@
     writeRaw('fitness', state.fitness);
     writeRaw('body', state.body);
     writeRaw('ideas', state.ideas);
+    writeRaw('exams', state.exams);
     meta.lastWriteAt = U.nowIso();
     try { writeRaw('meta', meta); } catch (e) { /* 同上 */ }
     emit('all');
@@ -456,7 +486,7 @@
   /* ---------------- 测试用 ---------------- */
 
   function reset() {
-    state = { settings: null, courses: [], plans: [], fitness: null, body: [], ideas: [] };
+    state = { settings: null, courses: [], plans: [], fitness: null, body: [], ideas: [], exams: [] };
     meta = null;
     initialized = false;
     listeners = [];
@@ -499,6 +529,8 @@
     normalizeFitness: normalizeFitness,
     normalizeWeeks: normalizeWeeks,
     normalizeIdea: normalizeIdea,
-    normalizeIdeas: normalizeIdeas
+    normalizeIdeas: normalizeIdeas,
+    normalizeExam: normalizeExam,
+    normalizeExams: normalizeExams
   };
 })(typeof window !== 'undefined' ? window : globalThis);
