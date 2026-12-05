@@ -55,7 +55,8 @@
       slotTimes: DEFAULT_SLOT_TIMES.slice(),
       height: 173,     // cm，算体脂用
       age: 20,         // 岁
-      sex: 1           // 1 = 男，0 = 女
+      sex: 1,          // 1 = 男，0 = 女
+      speakGap: 3      // 播报时数数的间隔（秒）
     };
   }
 
@@ -108,6 +109,10 @@
       out.age = Math.round(Number(raw.age));
     }
     if (raw.sex === 0 || raw.sex === 1) out.sex = raw.sex;
+    if (raw.speakGap != null && isFinite(Number(raw.speakGap))) {
+      var gap = Math.round(Number(raw.speakGap));
+      if (gap >= 1 && gap <= 20) out.speakGap = gap;
+    }
     return out;
   }
 

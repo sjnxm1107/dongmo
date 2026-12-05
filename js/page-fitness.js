@@ -757,8 +757,10 @@
     var synth = window.speechSynthesis;
     var steps = [];
 
+    var gapDefault = Math.max(1, Number(settings().speakGap) || 3);
+
     exs.forEach(function (e) {
-      var per = Math.max(1, Number(e.per) || 3);
+      var per = Math.max(1, Number(e.per) || gapDefault);
       var sets = Math.max(1, Number(e.sets) || 3);
       var reps = parseInt(e.reps, 10) || 10;
       var total = sets * reps;

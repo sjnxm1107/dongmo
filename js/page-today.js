@@ -167,8 +167,8 @@
     html += '<form class="add" id="add-form">' +
       '<input class="add__input" id="add-input" maxlength="100" autocomplete="off" ' +
       'placeholder="+ 加一件' + (tab === 'long' ? '长期的事' : '今天的事') + '，回车确认">' +
-      '<button class="btn btn--sm" type="button" data-act="custom">定制</button>' +
-      '</form>';
+      '</form>' +
+      '<button class="fab-custom" type="button" data-act="custom">定制</button>';
 
     host.innerHTML = html;
 
@@ -282,34 +282,49 @@
 
   /* ---------------- 定制弹层 ---------------- */
 
-  function openCustom() {
+  /** 加一条计划；传 editPlan 时是编辑（内容、日期、时间、进度都能改） */
+  function openCustom(editPlan) {
+    var isEdit = !!editPlan;
+    var p = editPlan || null;
+
+    var modeNow = 'today';
+    if (p) modeNow = p.date === null ? 'none' : 'date';
+
     var body =
       '<div class="field"><label class="field__label" for="c-text">内容</label>' +
-      '<input class="input" id="c-text" maxlength="100" placeholder="比如 读完《城市天际线》设计书"></div>' +
+      '<input class="input" id="c-text" maxlength="100" placeholder="比如 读完《城市天际线》设计书" value="' +
+      (p ? U.esc(p.text) : '') + '"></div>' +
       '<div class="row">' +
       '<div class="field"><label class="field__label" for="c-mode">放在哪</label>' +
       '<select class="select" id="c-mode">' +
-      '<option value="today">今天</option>' +
-      '<option value="date">指定一天</option>' +
-      '<option value="none">长期（没有日期）</option>' +
+      '<option value="today"' + (modeNow === 'today' ? ' selected' : '') + '>今天</option>' +
+      '<option value="date"' + (modeNow === 'date' ? ' selected' : '') + '>指定一天</option>' +
+      '<option value="none"' + (modeNow === 'none' ? ' selected' : '') + '>长期（没有日期）</option>' +
       '</select></div>' +
       '<div class="field"><label class="field__label" for="c-date">哪天</label>' +
-      '<input class="input" type="date" id="c-date" value="' + U.todayStr() + '" disabled></div>' +
+      '<input class="input" type="date" id="c-date" value="' +
+      (p && p.date ? p.date : U.todayStr()) + '"' + (modeNow === 'date' ? '' : ' disabled') + '></div>' +
       '</div>' +
       '<div class="row">' +
       '<div class="field"><label class="field__label" for="c-time">几点（可不填）</label>' +
-      '<input class="input" type="time" id="c-time"></div>' +
+      '<input class="input" type="time" id="c-time" value="' + (p && p.time ? p.time : '') + '"></div>' +
       '<div class="field"><label class="field__label" for="c-cur">已经做到</label>' +
-      '<input class="input" type="number" id="c-cur" min="0" max="999" value="0"></div>' +
+      '<input class="input" type="number" id="c-cur" min="0" max="999" value="' +
+      (p && p.target ? p.target.cur : 0) + '"></div>' +
       '</div>' +
       '<div class="field"><label class="field__label" for="c-total">总共（0 = 不记进度）</label>' +
-      '<input class="input" type="number" id="c-total" min="0" max="999" value="0"></div>' +
-      '</div>';
+      '<input class="input" type="number" id="c-total" min="0" max="999" value="' +
+      (p && p.target ? p.target.total : 0) + '"></div>';
 
     var foot = '<button class="btn btn--ghost" type="button" data-act="cancel">取消</button>' +
-      '<button class="btn btn--primary" type="button" data-act="save">加上</button>';
+      '<button class="btn btn--primary" type="button" data-act="save">' +
+      (isEdit ? '保存' : '加上') + '</button>';
 
-    var box = DM.ui.openModal({ title: '加一条计划', body: body, footer: foot });
+    var box = DM.ui.openModal({
+      title: isEdit ? '改这条计划' : '加一条计划',
+      body: body,
+      footer: foot
+    });
 
     var modeEl = box.querySelector('#c-mode');
     var dateEl = box.querySelector('#c-date');
@@ -344,6 +359,19 @@
       var timeRaw = String(box.querySelector('#c-time').value || '');
       var time = /^\d{2}:\d{2}$/.test(timeRaw) ? timeRaw : null;
 
+      if (isEdit) {
+        p.text = text.slice(0, 100);
+        p.date = date;
+        p.time = time;
+        p.target = target;
+        if (target) p.done = target.cur >= target.total;
+        DM.store.save('plans');
+        DM.ui.closeModal();
+        render();
+        DM.ui.toast('改好了');
+        return;
+      }
+
       addPlan(text, { date: date, target: target, time: time });
       DM.ui.closeModal();
       DM.ui.toast(date === null ? '加进长期了' : '加上了');
@@ -376,7 +404,7 @@
           if (act === 'star') { toggleStar(id); return; }
           if (act === 'toggle') { toggleDone(id, li); return; }
           if (act === 'minus') { planMinus(id); return; }
-          if (act === 'edit') { startEdit(id); return; }
+          if (act === 'edit') { openCustom(findPlan(id)); return; }
           if (act === 'del') { removePlan(id); return; }
           return;
         }

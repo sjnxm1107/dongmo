@@ -1466,6 +1466,27 @@ a { color: inherit; text-decoration: none; }
   .home-bottom { grid-template-columns: 1fr; }
 }
 
+/* 计划页右下角的定制按钮（和健身的开始训练同一套） */
+.fab-custom {
+  position: fixed;
+  right: 30px;
+  bottom: 30px;
+  z-index: 30;
+  padding: 15px 28px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--accent);
+  color: var(--accent-fg);
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: .03em;
+  cursor: pointer;
+  box-shadow: 0 10px 28px rgba(47, 53, 66, .22);
+  transition: transform .12s, filter .12s;
+}
+.fab-custom:hover { filter: brightness(1.06); }
+.fab-custom:active { transform: translateY(1px); }
+
 /* 训练计划总览 */
 .planlist { display: flex; flex-direction: column; gap: 6px; }
 .planrow {

@@ -7,7 +7,7 @@
   var U = DM.util;
   var icon = function (n) { return DM.ui.icon(n); };
 
-  var VERSION = '1.7.4';
+  var VERSION = '1.8.0';
 
   function settings() { return DM.store.get('settings'); }
 
@@ -209,6 +209,12 @@
       '</select>' +
       '</div>' +
       '<div class="field">' +
+      '<label class="field__label" for="s-gap">播报节奏（秒 / 次）</label>' +
+      '<input class="input" type="number" id="s-gap" min="1" max="20" value="' +
+      U.esc(String(st.speakGap || 3)) + '">' +
+      '<p class="dim" style="font-size:12px;margin-top:4px">训练播报时，多久数一个数（动作里单独设了以动作为准）</p>' +
+      '</div>' +
+      '<div class="field">' +
       '<span class="field__label">节次时间</span>' + slotInputs() +
       '</div>' +
       '<div class="field">' +
@@ -261,6 +267,9 @@
       if (isFinite(h) && h >= 100 && h <= 250) st.height = h;
       if (isFinite(age) && age >= 5 && age <= 100) st.age = age;
       st.sex = box.querySelector('#s-sex').value === '0' ? 0 : 1;
+
+      var gap = parseInt(box.querySelector('#s-gap').value, 10);
+      if (isFinite(gap) && gap >= 1 && gap <= 20) st.speakGap = gap;
 
       DM.store.save('settings');
       DM.ui.closeModal();
