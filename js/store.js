@@ -254,6 +254,7 @@
       bodyFat: num(raw.bodyFat),
       chest: num(raw.chest),
       waist: num(raw.waist),
+      hip: num(raw.hip),
       arm: num(raw.arm),
       note: s(raw.note, 50)
     };
