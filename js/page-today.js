@@ -1,5 +1,6 @@
 /* 冬墨 · 今日计划
- * 一页一天：未完成在前（重要优先），已完成沉底，底部常驻输入框。
+ * 两个 tab：今天 / 长期。
+ * 计划可以带日期（今天或未来）、也可以没有日期（长期）；带进度的点一下 +1。
  */
 (function (root) {
   'use strict';
@@ -10,11 +11,15 @@
   DM.page = DM.page || {};
 
   var host = null;
+  var tab = 'today';          // 'today' | 'long'
   var editingId = null;
   var commitTimer = null;
 
   function plans() { return DM.store.get('plans'); }
   function todayList() { return DM.logic.plansOn(plans(), U.todayStr()); }
+  function longList() { return DM.logic.longPlans(plans()); }
+  function futureList() { return DM.logic.futurePlans(plans(), U.todayStr()); }
+
   function findPlan(id) {
     var list = plans();
     for (var i = 0; i < list.length; i++) if (list[i].id === id) return list[i];
@@ -23,10 +28,53 @@
 
   /* ---------------- 模板 ---------------- */
 
+  function tplTabs() {
+    return '<div class="tabs">' +
+      '<button type="button" class="tab' + (tab === 'today' ? ' is-active' : '') +
+      '" data-tab="today">今天</button>' +
+      '<button type="button" class="tab' + (tab === 'long' ? ' is-active' : '') +
+      '" data-tab="long">长期</button>' +
+      '</div>';
+  }
+
   function tplHead(list) {
+    if (tab === 'long') {
+      var all = longList();
+      var cur = 0, total = 0;
+      all.forEach(function (p) {
+        if (p.target && p.target.total > 0) { cur += p.target.cur; total += p.target.total; }
+      });
+      var pct = total ? Math.round(cur / total * 100) : 0;
+      var C = 2 * Math.PI * 52;
+
+      return '<div class="page__head">' +
+        '<h1 class="page__title">我的计划</h1>' +
+        '<span class="page__sub">长期 · 没有日期的，一直挂着</span>' +
+        '</div>' +
+        '<div class="ringwrap">' +
+        '<div class="ring">' +
+        '<svg viewBox="0 0 120 120" aria-hidden="true">' +
+        '<circle class="ring__bg" cx="60" cy="60" r="52"/>' +
+        '<circle class="ring__fg" cx="60" cy="60" r="52" ' +
+        'stroke-dasharray="' + C.toFixed(1) + '" ' +
+        'stroke-dashoffset="' + (C - C * pct / 100).toFixed(1) + '"/>' +
+        '</svg>' +
+        '<div class="ring__label">' +
+        '<span class="ring__pct">' + pct + '%</span>' +
+        '<span class="ring__num">' + cur + ' / ' + total + '</span>' +
+        '</div>' +
+        '</div>' +
+        '<div class="ringwrap__text">' +
+        '一共 <b>' + all.length + '</b> 条长期目标' +
+        (total ? '，攒了 <b>' + cur + '</b> / ' + total + ' 步' : '') +
+        '<br><span class="dim">点计划文字就是 +1</span>' +
+        '</div>' +
+        '</div>';
+    }
+
     var pr = DM.logic.planProgress(list);
     return '<div class="page__head">' +
-      '<h1 class="page__title">今日计划</h1>' +
+      '<h1 class="page__title">我的计划</h1>' +
       '<span class="page__sub">' + U.dateCN(new Date()) + '</span>' +
       '</div>' +
       '<div class="progress">' +
@@ -35,53 +83,89 @@
       '</div>';
   }
 
+  function progHtml(p) {
+    if (!p.target || p.target.total <= 0) return '';
+    var pct = Math.round(p.target.cur / p.target.total * 100);
+    return '<span class="plan__prog">' +
+      '<span class="plan__progtrack"><i style="width:' + pct + '%"></i></span>' +
+      '<span class="plan__prognum">' + p.target.cur + '/' + p.target.total + '</span>' +
+      '</span>';
+  }
+
   function tplRow(p) {
-    var cls = 'plan' + (p.done ? ' is-done' : '') + (p.important ? ' is-important' : '');
+    var done = DM.logic.planDone(p);
+    var cls = 'plan' + (done ? ' is-done' : '') + (p.important ? ' is-important' : '');
     var star = p.important ? 'star-fill' : 'star';
-    var check = p.done ? 'check-circle' : 'circle';
 
     var textHtml = editingId === p.id
       ? '<input class="plan__edit" maxlength="100" value="' + U.esc(p.text) + '">'
-      : '<span class="plan__text" title="点一下改">' + U.esc(p.text) + '</span>';
+      : '<span class="plan__text" title="' +
+      (p.target ? '点一下进度 +1' : '点一下打勾') + '">' + U.esc(p.text) + '</span>';
 
     return '<li class="' + cls + '" data-id="' + U.esc(p.id) + '">' +
       '<button class="plan__star" type="button" data-act="star" aria-label="标为重要">' + icon(star) + '</button>' +
-      '<button class="plan__check" type="button" data-act="toggle" aria-label="完成">' + icon(check) + '</button>' +
       textHtml +
+      progHtml(p) +
       (p.carriedFrom ? '<span class="plan__carried">← 昨天</span>' : '') +
       (p.dueNote ? '<span class="plan__due">' + U.esc(p.dueNote) + '</span>' : '') +
+      '<button class="plan__edit-btn" type="button" data-act="edit" aria-label="改文字" title="改文字">' +
+      icon('pencil') + '</button>' +
       '<button class="plan__del" type="button" data-act="del" aria-label="删除">' + icon('x') + '</button>' +
       '</li>';
+  }
+
+  function tplDateGroup(dayStr, items) {
+    var d = U.parseDate(dayStr);
+    var label = d ? (d.getMonth() + 1) + '/' + d.getDate() : dayStr;
+    return '<div class="plans__sep">' + label + '</div>' +
+      '<ul class="plans">' + items.map(tplRow).join('') + '</ul>';
   }
 
   /* ---------------- 渲染 ---------------- */
 
   function render() {
     if (!host) return;
-    var list = todayList();
-    var open = [], done = [];
-    for (var i = 0; i < list.length; i++) (list[i].done ? done : open).push(list[i]);
 
-    var html = tplHead(list);
+    var html = tplHead(tab === 'long' ? longList() : todayList());
+    html += tplTabs();
 
-    if (!list.length) {
-      html += '<div class="empty">今天还没安排。想到一件就加一件。</div>';
+    if (tab === 'long') {
+      var lg = longList();
+      html += lg.length
+        ? '<ul class="plans">' + lg.map(tplRow).join('') + '</ul>'
+        : '<div class="empty">还没有长期计划。<br>点下面的「定制」加一个没有日期的目标。</div>';
     } else {
-      if (open.length) {
-        html += '<ul class="plans">' + open.map(tplRow).join('') + '</ul>';
+      var list = todayList();
+      var open = [], done = [];
+      list.forEach(function (p) { (DM.logic.planDone(p) ? done : open).push(p); });
+
+      if (!list.length) {
+        html += '<div class="empty">今天还没安排。想到一件就加一件。</div>';
+      } else {
+        if (open.length) html += '<ul class="plans">' + open.map(tplRow).join('') + '</ul>';
+        if (done.length) {
+          html += '<div class="plans__sep">已完成 ' + done.length + '</div>' +
+            '<ul class="plans plans--done">' + done.map(tplRow).join('') + '</ul>';
+        }
+        if (!open.length) html += '<div class="plans__all-done">收工。</div>';
       }
-      if (done.length) {
-        html += '<div class="plans__sep">已完成 ' + done.length + '</div>' +
-          '<ul class="plans plans--done">' + done.map(tplRow).join('') + '</ul>';
-      }
-      if (!open.length) {
-        html += '<div class="plans__all-done">收工。</div>';
+
+      var fut = futureList();
+      if (fut.length) {
+        var byDay = {};
+        fut.forEach(function (p) {
+          (byDay[p.date] = byDay[p.date] || []).push(p);
+        });
+        Object.keys(byDay).sort().forEach(function (d) {
+          html += tplDateGroup(d, byDay[d]);
+        });
       }
     }
 
     html += '<form class="add" id="add-form">' +
       '<input class="add__input" id="add-input" maxlength="100" autocomplete="off" ' +
-      'placeholder="+ 加一件事，回车确认">' +
+      'placeholder="+ 加一件' + (tab === 'long' ? '长期的事' : '今天的事') + '，回车确认">' +
+      '<button class="btn btn--sm" type="button" data-act="custom">定制</button>' +
       '</form>';
 
     host.innerHTML = html;
@@ -105,12 +189,21 @@
   function toggleDone(id, li) {
     var p = findPlan(id);
     if (!p) return;
-    p.done = !p.done;
-    p.doneAt = p.done ? U.nowIso() : null;
+
+    if (p.target && p.target.total > 0) {
+      // 有进度：点一下 +1，到总数自动算完成
+      var full = DM.logic.planBump(p);
+      p.done = full;
+      p.doneAt = full ? U.nowIso() : null;
+    } else {
+      p.done = !p.done;
+      p.doneAt = p.done ? U.nowIso() : null;
+    }
+
     DM.store.save('plans');
-    if (li) li.classList.toggle('is-done', p.done);
+    if (li) li.classList.toggle('is-done', DM.logic.planDone(p));
     clearTimeout(commitTimer);
-    commitTimer = setTimeout(render, 320);
+    commitTimer = setTimeout(render, 300);
   }
 
   function removePlan(id) {
@@ -145,13 +238,20 @@
     render();
   }
 
-  function addPlan(text) {
+  /** 加一条计划；opts.date 传 null 表示长期 */
+  function addPlan(text, opts) {
     var t = String(text || '').trim();
     if (!t) return false;
+
+    opts = opts || {};
+    var date = opts.date === undefined ? (tab === 'long' ? null : U.todayStr()) : opts.date;
+    var target = opts.target || null;
+
     plans().push({
       id: U.uid('p'),
-      date: U.todayStr(),
+      date: date,
       text: t.slice(0, 100),
+      target: target,
       dueNote: '',
       important: false,
       done: false,
@@ -167,6 +267,70 @@
     return true;
   }
 
+  /* ---------------- 定制弹层 ---------------- */
+
+  function openCustom() {
+    var body =
+      '<div class="field"><label class="field__label" for="c-text">内容</label>' +
+      '<input class="input" id="c-text" maxlength="100" placeholder="比如 读完《城市天际线》设计书"></div>' +
+      '<div class="row">' +
+      '<div class="field"><label class="field__label" for="c-mode">放在哪</label>' +
+      '<select class="select" id="c-mode">' +
+      '<option value="today">今天</option>' +
+      '<option value="date">指定一天</option>' +
+      '<option value="none">长期（没有日期）</option>' +
+      '</select></div>' +
+      '<div class="field"><label class="field__label" for="c-date">哪天</label>' +
+      '<input class="input" type="date" id="c-date" value="' + U.todayStr() + '" disabled></div>' +
+      '</div>' +
+      '<div class="row">' +
+      '<div class="field"><label class="field__label" for="c-cur">已经做到</label>' +
+      '<input class="input" type="number" id="c-cur" min="0" max="999" value="0"></div>' +
+      '<div class="field"><label class="field__label" for="c-total">总共（0 = 不记进度）</label>' +
+      '<input class="input" type="number" id="c-total" min="0" max="999" value="0"></div>' +
+      '</div>';
+
+    var foot = '<button class="btn btn--ghost" type="button" data-act="cancel">取消</button>' +
+      '<button class="btn btn--primary" type="button" data-act="save">加上</button>';
+
+    var box = DM.ui.openModal({ title: '加一条计划', body: body, footer: foot });
+
+    var modeEl = box.querySelector('#c-mode');
+    var dateEl = box.querySelector('#c-date');
+    modeEl.addEventListener('change', function () {
+      dateEl.disabled = modeEl.value !== 'date';
+    });
+
+    box.addEventListener('click', function (e) {
+      if (e.target.closest('[data-act="cancel"]')) { DM.ui.closeModal(); return; }
+      if (!e.target.closest('[data-act="save"]')) return;
+
+      var text = String(box.querySelector('#c-text').value || '').trim();
+      if (!text) { DM.ui.toast('内容不能为空'); return; }
+
+      var mode = modeEl.value;
+      var date = U.todayStr();
+      if (mode === 'none') date = null;
+      else if (mode === 'date') {
+        var dv = String(dateEl.value || '');
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(dv)) { DM.ui.toast('先选个日期'); return; }
+        date = dv;
+      }
+
+      var cur = parseInt(box.querySelector('#c-cur').value, 10) || 0;
+      var total = parseInt(box.querySelector('#c-total').value, 10) || 0;
+      var target = null;
+      if (total > 0) {
+        total = Math.min(999, total);
+        target = { cur: Math.max(0, Math.min(total, cur)), total: total };
+      }
+
+      addPlan(text, { date: date, target: target });
+      DM.ui.closeModal();
+      DM.ui.toast(date === null ? '加进长期了' : '加上了');
+    });
+  }
+
   /* ---------------- 生命周期 ---------------- */
 
   function mount(el) {
@@ -175,20 +339,34 @@
     el.__dmTodayBound = true;
 
     el.addEventListener('click', function (e) {
-      var li = e.target.closest('.plan');
-      if (!li) return;
-      var id = li.dataset.id;
-
-      var actEl = e.target.closest('[data-act]');
-      if (actEl) {
-        var act = actEl.dataset.act;
-        if (act === 'star') { toggleStar(id); return; }
-        if (act === 'toggle') { toggleDone(id, li); return; }
-        if (act === 'del') { removePlan(id); return; }
+      var tabBtn = e.target.closest('[data-tab]');
+      if (tabBtn) {
+        tab = tabBtn.dataset.tab;
+        editingId = null;
+        render();
         return;
       }
 
-      if (e.target.classList.contains('plan__text')) { startEdit(id); }
+      var li = e.target.closest('.plan');
+      if (li) {
+        var id = li.dataset.id;
+
+        var actEl = e.target.closest('[data-act]');
+        if (actEl) {
+          var act = actEl.dataset.act;
+          if (act === 'star') { toggleStar(id); return; }
+          if (act === 'toggle') { toggleDone(id, li); return; }
+          if (act === 'edit') { startEdit(id); return; }
+          if (act === 'del') { removePlan(id); return; }
+          return;
+        }
+
+        // 点文字 = 打勾（有进度的 +1）
+        if (e.target.classList.contains('plan__text')) { toggleDone(id, li); }
+        return;
+      }
+
+      if (e.target.closest('[data-act="custom"]')) { openCustom(); return; }
     });
 
     host.addEventListener('keydown', function (e) {
@@ -238,6 +416,7 @@
       return false;
     },
     // 给测试用
-    _add: function (t) { return addPlan(t); }
+    _add: function (t) { return addPlan(t); },
+    _setTab: function (t) { tab = t; }
   };
 })(window);

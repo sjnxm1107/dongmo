@@ -39,6 +39,8 @@
     return '<li class="idea' + (editing ? ' is-editing' : '') + '" data-id="' + U.esc(it.id) + '">' +
       '<div class="idea__meta">' + fmtWhen(it.createdAt) + '</div>' +
       body +
+      '<button class="idea__edit-btn" type="button" data-act="edit" aria-label="改文字" title="改文字">' +
+      icon('pencil') + '</button>' +
       '<button class="idea__del" type="button" data-act="del" aria-label="删除">' + icon('x') + '</button>' +
       '</li>';
   }
@@ -118,11 +120,7 @@
 
       var actEl = e.target.closest('[data-act]');
       if (actEl && actEl.dataset.act === 'del') { removeIdea(id); return; }
-
-      if (e.target.classList.contains('idea__text')) {
-        editingId = id;
-        render();
-      }
+      if (actEl && actEl.dataset.act === 'edit') { editingId = id; render(); return; }
     });
 
     el.addEventListener('keydown', function (e) {

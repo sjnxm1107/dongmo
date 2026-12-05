@@ -136,11 +136,30 @@
     if (!U.isObj(raw)) return null;
     var text = s(raw.text, 100).trim();
     if (!text) return null;
-    var date = /^\d{4}-\d{2}-\d{2}$/.test(raw.date) ? raw.date : U.todayStr();
+
+    // date：'YYYY-MM-DD' 有日期；null 表示长期计划（不跨天结转）
+    var date;
+    if (raw.date === null || raw.date === '') date = null;
+    else if (/^\d{4}-\d{2}-\d{2}$/.test(raw.date)) date = raw.date;
+    else date = U.todayStr();   // 老数据没写日期时兜底成今天
+
+    // target：{ cur, total } 进度目标，可为 null
+    var target = null;
+    if (U.isObj(raw.target)) {
+      var total = Math.round(Number(raw.target.total));
+      var cur = Math.round(Number(raw.target.cur));
+      if (isFinite(total) && total > 0) {
+        total = Math.min(999, total);
+        cur = Math.max(0, Math.min(total, isFinite(cur) ? cur : 0));
+        target = { cur: cur, total: total };
+      }
+    }
+
     return {
       id: s(raw.id) || U.uid('p'),
       date: date,
       text: text,
+      target: target,
       dueNote: s(raw.dueNote, 20),
       important: !!raw.important,
       done: !!raw.done,

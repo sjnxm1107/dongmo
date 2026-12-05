@@ -155,6 +155,82 @@ t('结转：连续三天，每天各带一次', () => {
 });
 
 /* ---------- 汇总 ---------- */
+/* ---------- 长期 / 未来 / 进度 ---------- */
+
+t('longPlans：只返回没有日期的', () => {
+  const list = [
+    mk({ text: '今天', date: '2026-12-05' }),
+    mk({ text: '长期', date: null }),
+    mk({ text: '未来', date: '2026-12-20' })
+  ];
+  eq(L.longPlans(list).map(x => x.text), ['长期']);
+});
+
+t('longPlans：没有长期计划时返回空数组', () => {
+  eq(L.longPlans([mk({})]), []);
+  eq(L.longPlans(null), []);
+});
+
+t('futurePlans：只返回今天之后的，并按日期升序', () => {
+  const list = [
+    mk({ text: '下周', date: '2026-12-12' }),
+    mk({ text: '今天', date: '2026-12-05' }),
+    mk({ text: '明天', date: '2026-12-06' }),
+    mk({ text: '长期', date: null })
+  ];
+  eq(L.futurePlans(list, '2026-12-05').map(x => x.text), ['明天', '下周']);
+});
+
+t('futurePlans：没有未来的返回空', () => {
+  eq(L.futurePlans([mk({ text: '今天', date: '2026-12-05' })], '2026-12-05'), []);
+});
+
+t('planDone：普通计划看 done', () => {
+  ok(L.planDone(mk({ done: true })));
+  ok(!L.planDone(mk({ done: false })));
+});
+
+t('planDone：带进度的看到没到总数', () => {
+  ok(!L.planDone(mk({ done: false, target: { cur: 3, total: 10 } })));
+  ok(L.planDone(mk({ done: true, target: { cur: 10, total: 10 } })));
+});
+
+t('planBump：点一下 +1，没到顶返回 false', () => {
+  const p = mk({ target: { cur: 3, total: 10 } });
+  eq(L.planBump(p), false);
+  eq(p.target.cur, 4);
+});
+
+t('planBump：到总数返回 true，不会再加', () => {
+  const p = mk({ target: { cur: 9, total: 10 } });
+  eq(L.planBump(p), true);
+  eq(p.target.cur, 10);
+  eq(L.planBump(p), true);
+  eq(p.target.cur, 10);
+});
+
+t('planBump：没有目标时不动', () => {
+  const p = mk({});
+  eq(L.planBump(p), false);
+});
+
+t('结转：长期计划不参与跨天结转', () => {
+  const list = [
+    mk({ text: '长期', date: null, done: false }),
+    mk({ text: '昨天没做', date: '2026-12-04', done: false })
+  ];
+  const n = L.rollover(list, '2026-12-05', '2026-12-04');
+  eq(n, 1);
+  eq(list.filter(x => x.date === '2026-12-05').map(x => x.text), ['昨天没做']);
+});
+
+t('结转：带进度的计划把进度一起带过去', () => {
+  const list = [mk({ text: '读书', date: '2026-12-04', done: false, target: { cur: 3, total: 10 } })];
+  L.rollover(list, '2026-12-05', '2026-12-04');
+  const moved = list.find(x => x.date === '2026-12-05');
+  eq(moved.target, { cur: 3, total: 10 });
+});
+
 console.log('');
 for (const f of fails) console.log('  FAIL  ' + f.name + '\n        ' + f.msg);
 console.log('  通过 ' + pass + ' / 失败 ' + fails.length + ' / 共 ' + (pass + fails.length));

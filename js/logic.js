@@ -123,10 +123,37 @@
   }
 
   /* ---------- 今日计划 ---------- */
-
   /** 某天的计划，按「未完成在前 → 重要在前 → 添加时间升序」排 */
   function plansOn(plans, day) {
     return (plans || []).filter(function (p) { return p.date === day; }).sort(U.comparePlan);
+  }
+
+  /** 长期计划：没有日期，不跨天结转 */
+  function longPlans(plans) {
+    return (plans || []).filter(function (p) { return p.date === null; }).sort(U.comparePlan);
+  }
+
+  /** 未来的计划：日期在今天之后 */
+  function futurePlans(plans, today) {
+    return (plans || []).filter(function (p) {
+      return p.date && p.date > today;
+    }).sort(function (a, b) {
+      return String(a.date).localeCompare(String(b.date)) || U.comparePlan(a, b);
+    });
+  }
+
+  /** 计划是否已经做完（有进度的按进度算） */
+  function planDone(p) {
+    if (!p) return false;
+    if (p.target && p.target.total > 0) return p.target.cur >= p.target.total;
+    return !!p.done;
+  }
+
+  /** 进度加一，返回是否已经到顶 */
+  function planBump(p) {
+    if (!p || !p.target || p.target.total <= 0) return false;
+    p.target.cur = Math.min(p.target.total, p.target.cur + 1);
+    return p.target.cur >= p.target.total;
   }
 
   function planProgress(list) {
@@ -154,6 +181,7 @@
           id: U.uid('p'),
           date: today,
           text: p.text,
+          target: p.target ? { cur: p.target.cur, total: p.target.total } : null,
           dueNote: p.dueNote || '',
           important: !!p.important,
           done: false,
@@ -418,6 +446,10 @@
     minutesUntil: minutesUntil,
     validateCourse: validateCourse,
     plansOn: plansOn,
+    longPlans: longPlans,
+    futurePlans: futurePlans,
+    planDone: planDone,
+    planBump: planBump,
     planProgress: planProgress,
     rollover: rollover,
     dayPlan: dayPlan,

@@ -46,33 +46,46 @@
 
   /* ---------------- 卡片 ---------------- */
 
+  function hrow(p) {
+    var done = DM.logic.planDone(p);
+    var prog = '';
+    if (p.target && p.target.total > 0) {
+      prog = '<span class="hrow__prog">' + p.target.cur + '/' + p.target.total + '</span>';
+    }
+    return '<div class="hrow' + (done ? ' is-done' : '') + '" data-id="' + U.esc(p.id) + '" title="点一下打勾">' +
+      '<span class="hrow__text' + (p.important ? ' is-important' : '') + '">' + U.esc(p.text) + '</span>' +
+      prog +
+      (p.carriedFrom ? '<span class="plan__carried">← 昨天</span>' : '') +
+      '</div>';
+  }
+
   function tplPlanCard() {
     var all = todayAll();
-    var open = all.filter(function (p) { return !p.done; });
-    var done = all.length - open.length;
-    var show = open.slice(0, 5);
+    var open = all.filter(function (p) { return !DM.logic.planDone(p); });
+    var doneCount = all.length - open.length;
+    var lg = DM.logic.longPlans(plans()).filter(function (p) { return !DM.logic.planDone(p); });
 
-    var rows = show.map(function (p) {
-      return '<div class="hrow" data-id="' + U.esc(p.id) + '">' +
-        '<button type="button" class="hrow__check" data-act="toggle" aria-label="完成">' +
-        icon(p.important ? 'star-fill' : 'circle') + '</button>' +
-        '<span class="hrow__text' + (p.important ? ' is-important' : '') + '">' + U.esc(p.text) + '</span>' +
-        (p.carriedFrom ? '<span class="plan__carried">← 昨天</span>' : '') +
-        '</div>';
-    }).join('');
+    var rows = open.slice(0, 5).map(hrow).join('');
+    if (!rows) {
+      rows = all.length
+        ? '<div class="empty">今天的都做完了。</div>'
+        : '<div class="empty">今天还没安排。</div>';
+    }
 
-    if (!all.length) {
-      rows = '<div class="empty">今天还没安排。想到一件就加一件。</div>';
-    } else if (!open.length) {
-      rows = '<div class="empty">今天的都做完了。</div>';
+    var lgHtml = '';
+    if (lg.length) {
+      lgHtml = '<div class="hsep">长期</div>' + lg.slice(0, 3).map(hrow).join('') +
+        (lg.length > 3
+          ? '<div class="dim" style="padding:2px 0 0">还有 ' + (lg.length - 3) + ' 条</div>'
+          : '');
     }
 
     return '<section class="card">' +
       '<div class="card__head">' +
-      '<button type="button" class="card__title" data-go="today">今日计划</button>' +
-      '<span class="card__meta">' + done + '/' + all.length + '</span>' +
+      '<button type="button" class="card__title" data-go="today">我的计划</button>' +
+      '<span class="card__meta">' + doneCount + '/' + all.length + '</span>' +
       '</div>' +
-      '<div class="card__body">' + rows + '</div>' +
+      '<div class="card__body">' + rows + lgHtml + '</div>' +
       '<div class="card__foot"><button type="button" class="card__more" data-go="today">全部 →</button></div>' +
       '</section>';
   }
@@ -163,45 +176,72 @@
       '</section>';
   }
 
-  /* ---------------- 身体数据行 ---------------- */
+  /* ---------------- 体重趋势 ---------------- */
 
-  function tplBodyLine() {
+  function tplWeightCard() {
     var list = bodyData();
     var last = DM.logic.bodyLast(list);
     var delta = DM.logic.bodyDelta(list);
     var series = DM.logic.bodySeries(list, 30, new Date());
 
+    var head = '<div class="card__head">' +
+      '<button type="button" class="card__title" data-go="fitness" data-tab="body">体重趋势</button>' +
+      '<span class="card__meta">近 30 天</span>' +
+      '</div>';
+
     if (!last) {
-      return '<div class="bodyline">' +
-        '<span class="dim">还没记过体重，记一次就有曲线了</span>' +
-        '<button type="button" class="btn btn--sm" data-act="add-body">记录</button>' +
-        '</div>';
+      return '<section class="card">' + head +
+        '<div class="card__body"><div class="empty">还没记过体重。</div></div>' +
+        '<div class="card__foot"><button type="button" class="card__more" data-act="add-body">记录一次 →</button></div>' +
+        '</section>';
     }
 
     var arrow = delta == null ? '' : (delta > 0 ? '↑' : (delta < 0 ? '↓' : '—'));
     var cls = delta == null ? 'dim' : (delta > 0 ? 'is-up' : (delta < 0 ? 'is-down' : 'dim'));
 
-    var g = DM.logic.chartPath(series, 90, 24, 3);
-    var mini = '';
+    var g = DM.logic.chartPath(series, 300, 64, 8);
+    var svg = '';
     if (g.dots.length) {
-      mini = '<svg class="bodyline__spark" viewBox="0 0 90 24" preserveAspectRatio="none" role="img" aria-label="近 30 天体重">' +
+      var lastDot = g.dots[g.dots.length - 1];
+      svg = '<svg class="wchart" viewBox="0 0 300 64" preserveAspectRatio="none" role="img" aria-label="近 30 天体重">' +
         (g.dots.length > 1
-          ? '<path d="' + g.line + '" fill="none" stroke="currentColor" stroke-width="1.5" vector-effect="non-scaling-stroke"/>'
+          ? '<path d="' + g.line + '" fill="none" stroke="currentColor" stroke-width="2" ' +
+          'vector-effect="non-scaling-stroke" stroke-linejoin="round" stroke-linecap="round"/>'
           : '') +
-        '<circle cx="' + g.dots[g.dots.length - 1].x + '" cy="' + g.dots[g.dots.length - 1].y +
-        '" r="2" fill="currentColor"/></svg>';
+        '<circle cx="' + lastDot.x + '" cy="' + lastDot.y + '" r="3.5" fill="currentColor"/>' +
+        '</svg>';
     }
 
-    return '<div class="bodyline">' +
-      '<span class="bodyline__label">体重</span>' +
-      '<b class="bodyline__num">' + last.weight.toFixed(1) + '</b>' +
-      '<span class="dim">kg</span>' +
-      (delta == null ? '' : '<span class="' + cls + '">' + Math.abs(delta).toFixed(1) + arrow + '</span>') +
-      '<span class="dim">上次 ' + last.date.slice(5).replace('-', '/') + '</span>' +
-      mini +
-      '<button type="button" class="btn btn--sm" data-act="add-body">记录</button>' +
-      '<button type="button" class="card__more" data-go="fitness" data-tab="body">→</button>' +
+    return '<section class="card">' + head +
+      '<div class="card__body">' +
+      '<div class="wrow">' +
+      '<b class="wnum">' + last.weight.toFixed(1) + '</b>' +
+      '<span class="wunit">kg</span>' +
+      (delta == null ? '' : '<span class="' + cls + ' wdelta">' + Math.abs(delta).toFixed(1) + arrow + '</span>') +
+      '<span class="dim wdate">' + last.date.slice(5).replace('-', '/') + '</span>' +
+      '</div>' +
+      svg +
+      '</div>' +
+      '<div class="card__foot">' +
+      '<button type="button" class="card__more" data-act="add-body">记录一次 →</button>' +
+      '</div>' +
+      '</section>';
+  }
+
+  /* ---------------- 日期块 ---------------- */
+
+  function tplDateBlock() {
+    var now = new Date();
+    var lunar = (DM.lunar && DM.lunar.text) ? DM.lunar.text(now) : '';
+    return '<div class="hdate">' +
+      '<div class="hdate__day">' + (now.getMonth() + 1) + '月' + now.getDate() + '日</div>' +
+      '<div class="hdate__sub">' + U.weekdayCN(now) + (lunar ? ' · ' + lunar : '') + '</div>' +
       '</div>';
+  }
+
+  /** 今天怎么样，单独一块 */
+  function tplDaySummary() {
+    return '<div class="hsum">' + summary() + '</div>';
   }
 
   /* ---------------- 古诗条 ---------------- */
@@ -230,7 +270,7 @@
     if (!next) {
       return '<section class="card">' + head +
         '<div class="card__body"><div class="empty">还没有考试安排。</div></div>' +
-        '<div class="card__foot"><button type="button" class="card__more" data-go="courses">去加一场 →</button></div>' +
+        '<div class="card__foot"><button type="button" class="card__more" data-act="open-exams">去加一场 →</button></div>' +
         '</section>';
     }
 
@@ -245,7 +285,7 @@
       '<div class="examrow examrow--name">' + U.esc(next.course) + '</div>' +
       (next.location ? '<div class="examrow dim">' + U.esc(next.location) + '</div>' : '') +
       '</div>' +
-      '<div class="card__foot"><button type="button" class="card__more" data-go="courses">全部 →</button></div>' +
+      '<div class="card__foot"><button type="button" class="card__more" data-act="open-exams">全部 →</button></div>' +
       '</section>';
   }
 
@@ -253,24 +293,16 @@
 
   function tplIdeas() {
     var all = DM.store.get('ideas');
-    var rows = all.slice(0, 3).map(function (it) {
-      return '<div class="hidea">' +
-        '<span class="hidea__time">' + U.fmtWhen(it.createdAt) + '</span>' +
-        '<span class="hidea__text">' + U.esc(it.text) + '</span>' +
-        '</div>';
-    }).join('');
-
-    return '<section class="card card--wide">' +
+    return '<section class="card">' +
       '<div class="card__head">' +
       '<button type="button" class="card__title" data-go="ideas">拾念</button>' +
       '<span class="card__meta">' + all.length + ' 条</span>' +
       '</div>' +
       '<div class="card__body">' +
-      '<form class="quick" id="quick-idea">' +
-      '<input class="quick__input" id="quick-input" maxlength="500" autocomplete="off" ' +
-      'placeholder="随手记一个念头，回车存下">' +
+      '<form id="quick-idea" class="quick quick--fill">' +
+      '<textarea class="quick__area" id="quick-input" maxlength="500" ' +
+      'placeholder="随手记一个念头，Ctrl+Enter 存下"></textarea>' +
       '</form>' +
-      (rows || '<div class="empty">还没有。想到什么，随手记一句。</div>') +
       '</div>' +
       '</section>';
   }
@@ -279,16 +311,13 @@
 
   function render() {
     if (!host) return;
-    var now = new Date();
     host.innerHTML =
-      tplQuote() +
-      '<div class="home-head">' +
-      '<div class="home-date">' + U.dateCN(now) + '</div>' +
-      '<div class="home-sum">' + summary() + '</div>' +
+      '<div class="home-top">' + tplDateBlock() + tplQuote() + '</div>' +
+      tplDaySummary() +
+      '<div class="home-grid">' +
+      tplPlanCard() + tplCourseCard() + tplExamCard() + tplFitnessCard() +
       '</div>' +
-      '<div class="cards">' + tplPlanCard() + tplCourseCard() + tplFitnessCard() + tplExamCard() + '</div>' +
-      tplIdeas() +
-      tplBodyLine();
+      '<div class="home-bottom">' + tplWeightCard() + tplIdeas() + '</div>';
   }
 
   /* ---------------- 交互 ---------------- */
@@ -297,8 +326,17 @@
     var list = plans();
     for (var i = 0; i < list.length; i++) {
       if (list[i].id !== id) continue;
-      list[i].done = !list[i].done;
-      list[i].doneAt = list[i].done ? U.nowIso() : null;
+      var p = list[i];
+
+      if (p.target && p.target.total > 0) {
+        var full = DM.logic.planBump(p);
+        p.done = full;
+        p.doneAt = full ? U.nowIso() : null;
+      } else {
+        p.done = !p.done;
+        p.doneAt = p.done ? U.nowIso() : null;
+      }
+
       DM.store.save('plans');
       render();
       return;
@@ -331,12 +369,21 @@
         return;
       }
 
+      // 计划行：点一下就完成 / 进度 +1
+      var planRow = e.target.closest('.hrow');
+      if (planRow) { togglePlan(planRow.dataset.id); return; }
+
       var actEl = e.target.closest('[data-act]');
       if (!actEl) return;
 
       if (actEl.dataset.act === 'next-quote') {
         quoteOffset += 1;
         render();
+        return;
+      }
+      if (actEl.dataset.act === 'open-exams') {
+        DM.go('courses');
+        if (DM.exams) DM.exams.open();
         return;
       }
       if (actEl.dataset.act === 'toggle') {
@@ -347,8 +394,9 @@
       if (actEl.dataset.act === 'add-body') { quickBody(); return; }
     });
 
-    el.addEventListener('submit', function (e) {
-      if (!e.target.closest('#quick-idea')) return;
+    el.addEventListener('keydown', function (e) {
+      if (!e.target.closest || !e.target.closest('#quick-input')) return;
+      if (!(e.ctrlKey || e.metaKey) || e.key !== 'Enter') return;
       e.preventDefault();
       var inp = host.querySelector('#quick-input');
       if (DM.ideasAdd && DM.ideasAdd(inp ? inp.value : '')) {

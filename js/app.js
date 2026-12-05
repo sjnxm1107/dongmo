@@ -7,7 +7,7 @@
   var PAGES = [
     { key: 'home', label: '首页', icon: 'home' },
     { key: 'courses', label: '课程表', icon: 'calendar' },
-    { key: 'today', label: '今日计划', icon: 'list' },
+    { key: 'today', label: '我的计划', icon: 'list' },
     { key: 'fitness', label: '健身', icon: 'dumbbell' },
     { key: 'ideas', label: '拾念', icon: 'bulb' }
   ];
