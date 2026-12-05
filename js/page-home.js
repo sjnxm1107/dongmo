@@ -404,7 +404,8 @@
       }
       if (actEl.dataset.act === 'open-exams') {
         DM.go('courses');
-        if (DM.exams) DM.exams.open();
+        // 等路由渲染完再开抽屉，否则会被页面切换覆盖掉
+        setTimeout(function () { if (DM.exams) DM.exams.open(); }, 80);
         return;
       }
       if (actEl.dataset.act === 'toggle') {
