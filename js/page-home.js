@@ -267,6 +267,7 @@
     if (!q) return '';
     return '<div class="quote" data-act="next-quote" role="button" tabindex="0" title="点一下换一句">' +
       '<span class="quote__text">「' + U.esc(q.t) + '」</span>' +
+      (q.tr ? '<span class="quote__tr">' + U.esc(q.tr) + '</span>' : '') +
       '<span class="quote__from">' + U.esc(q.a) + '《' + U.esc(q.s) + '》</span>' +
       '</div>';
   }

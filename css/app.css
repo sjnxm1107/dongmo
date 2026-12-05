@@ -1288,6 +1288,12 @@ a { color: inherit; text-decoration: none; }
   padding: 22px 28px;
 }
 .home-top .quote__text { font-size: 23px; line-height: 1.65; }
+.quote__tr {
+  font-size: 15px;
+  line-height: 1.6;
+  color: var(--fg-soft);
+  letter-spacing: .01em;
+}
 .quote.is-swap .quote__text,
 .quote.is-swap .quote__from {
   animation: quoteSwap .42s cubic-bezier(.22, .61, .36, 1) both;
@@ -1464,6 +1470,15 @@ a { color: inherit; text-decoration: none; }
   .home-grid { grid-template-columns: 1fr; }
   .home-grid .card { min-height: 0; }
   .home-bottom { grid-template-columns: 1fr; }
+}
+
+/* 切页动画：从下方 12px 浮上来 */
+@keyframes pageIn {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: none; }
+}
+.page.page-in {
+  animation: pageIn .3s cubic-bezier(.22, .61, .36, 1) both;
 }
 
 /* 计划页右下角的定制按钮（和健身的开始训练同一套） */

@@ -61,6 +61,14 @@
     var el = pageEl(key);
     if (DM.page[key] && DM.page[key].mount) DM.page[key].mount(el);
     renderCurrent();
+
+    // 切页动画：内容上滑淡入
+    if (el) {
+      el.classList.remove('page-in');
+      void el.offsetWidth;        // 强制重排，让同一个动画能重复播放
+      el.classList.add('page-in');
+    }
+
     var c = document.getElementById('content');
     if (c) c.scrollTop = 0;
   }
