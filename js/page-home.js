@@ -11,6 +11,7 @@
   DM.page = DM.page || {};
 
   var host = null;
+  var quoteOffset = 0;
 
   function plans() { return DM.store.get('plans'); }
   function courses() { return DM.store.get('courses'); }
@@ -99,11 +100,17 @@
 
     if (!list.length) rows = '<div class="empty">今天没课。</div>';
 
+    var banner = DM.logic.courseBanner(courses(), settings(), now);
+    var bannerHtml = banner.state === 'none'
+      ? ''
+      : '<div class="card__now is-' + banner.state + '">' + U.esc(banner.text) + '</div>';
+
     return '<section class="card">' +
       '<div class="card__head">' +
       '<button type="button" class="card__title" data-go="courses">今日课程</button>' +
       '<span class="card__meta">' + list.length + ' 节</span>' +
       '</div>' +
+      bannerHtml +
       '<div class="card__body">' + rows + '</div>' +
       '<div class="card__foot"><button type="button" class="card__more" data-go="courses">课程表 →</button></div>' +
       '</section>';
@@ -197,17 +204,56 @@
       '</div>';
   }
 
+  /* ---------------- 古诗条 ---------------- */
+
+  function tplQuote() {
+    var q = DM.logic.quoteOfDay(new Date(), quoteOffset);
+    if (!q) return '';
+    return '<div class="quote" data-act="next-quote" role="button" tabindex="0" title="点一下换一句">' +
+      '<span class="quote__text">「' + U.esc(q.t) + '」</span>' +
+      '<span class="quote__from">' + U.esc(q.a) + '《' + U.esc(q.s) + '》</span>' +
+      '</div>';
+  }
+
+  /* ---------------- 拾念快速记录 ---------------- */
+
+  function tplIdeas() {
+    var all = DM.store.get('ideas');
+    var rows = all.slice(0, 3).map(function (it) {
+      return '<div class="hidea">' +
+        '<span class="hidea__time">' + U.fmtWhen(it.createdAt) + '</span>' +
+        '<span class="hidea__text">' + U.esc(it.text) + '</span>' +
+        '</div>';
+    }).join('');
+
+    return '<section class="card card--wide">' +
+      '<div class="card__head">' +
+      '<button type="button" class="card__title" data-go="ideas">拾念</button>' +
+      '<span class="card__meta">' + all.length + ' 条</span>' +
+      '</div>' +
+      '<div class="card__body">' +
+      '<form class="quick" id="quick-idea">' +
+      '<input class="quick__input" id="quick-input" maxlength="500" autocomplete="off" ' +
+      'placeholder="随手记一个念头，回车存下">' +
+      '</form>' +
+      (rows || '<div class="empty">还没有。想到什么，随手记一句。</div>') +
+      '</div>' +
+      '</section>';
+  }
+
   /* ---------------- 渲染 ---------------- */
 
   function render() {
     if (!host) return;
     var now = new Date();
     host.innerHTML =
+      tplQuote() +
       '<div class="home-head">' +
       '<div class="home-date">' + U.dateCN(now) + '</div>' +
       '<div class="home-sum">' + summary() + '</div>' +
       '</div>' +
       '<div class="cards">' + tplPlanCard() + tplCourseCard() + tplFitnessCard() + '</div>' +
+      tplIdeas() +
       tplBodyLine();
   }
 
@@ -254,12 +300,28 @@
       var actEl = e.target.closest('[data-act]');
       if (!actEl) return;
 
+      if (actEl.dataset.act === 'next-quote') {
+        quoteOffset += 1;
+        render();
+        return;
+      }
       if (actEl.dataset.act === 'toggle') {
         var row = e.target.closest('.hrow');
         if (row) togglePlan(row.dataset.id);
         return;
       }
       if (actEl.dataset.act === 'add-body') { quickBody(); return; }
+    });
+
+    el.addEventListener('submit', function (e) {
+      if (!e.target.closest('#quick-idea')) return;
+      e.preventDefault();
+      var inp = host.querySelector('#quick-input');
+      if (DM.ideasAdd && DM.ideasAdd(inp ? inp.value : '')) {
+        render();
+        var next = host.querySelector('#quick-input');
+        if (next) next.focus();
+      }
     });
   }
 

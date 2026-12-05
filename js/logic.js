@@ -217,11 +217,18 @@
     return s.filter(function (p) { return p.date >= from; });
   }
 
+  /** 取某个身体指标的时间序列：[{date, value}]，跳过没填这个指标的记录 */
+  function bodyMetric(body, key) {
+    return bodySorted(body)
+      .filter(function (p) { return p[key] != null; })
+      .map(function (p) { return { date: p.date, value: p[key] }; });
+  }
+
   /** 把体重点换算成 svg 坐标 */
   function chartPath(series, w, h, pad) {
     var pts = series || [];
     if (!pts.length) return { line: '', dots: [], min: 0, max: 0 };
-    var vals = pts.map(function (p) { return p.weight; });
+    var vals = pts.map(function (p) { return p.weight != null ? p.weight : p.value; });
     var min = Math.min.apply(null, vals) - 1;
     var max = Math.max.apply(null, vals) + 1;
     var span = max - min || 1;
@@ -229,13 +236,92 @@
     var innerH = h - pad * 2;
     var dots = pts.map(function (p, i) {
       var x = pts.length === 1 ? pad + innerW / 2 : pad + (i / (pts.length - 1)) * innerW;
-      var y = h - pad - ((p.weight - min) / span) * innerH;
+      var y = h - pad - (((p.weight != null ? p.weight : p.value) - min) / span) * innerH;
       return { x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10, date: p.date, weight: p.weight };
     });
     var line = dots.map(function (d, i) {
       return (i === 0 ? 'M' : 'L') + d.x + ' ' + d.y;
     }).join(' ');
     return { line: line, dots: dots, min: min, max: max };
+  }
+
+  /* ---------- 每日诗句 ---------- */
+
+  /** 按日期取句；offset 用于「换一句」。用绝对天数，跨年也连续 */
+  function quoteOfDay(date, offset) {
+    var list = (DM.quotes && DM.quotes.list) || [];
+    if (!list.length) return null;
+    var d = date || new Date();
+    var dayIdx = Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / U.DAY_MS);
+    var i = ((dayIdx + (offset || 0)) % list.length + list.length) % list.length;
+    return list[i];
+  }
+
+  /* ---------- 当前课程 ---------- */
+
+  /** 把分钟数说成「25 分钟」「1 小时 20 分钟」 */
+  function fmtLeft(mins) {
+    mins = Math.max(0, Math.round(mins || 0));
+    if (mins < 60) return mins + ' 分钟';
+    var h = Math.floor(mins / 60);
+    var m = mins % 60;
+    return m ? h + ' 小时 ' + m + ' 分钟' : h + ' 小时';
+  }
+
+  /** 此刻正在上的课（可能不止一门） */
+  function coursesAt(courses, settings, now) {
+    var list = coursesOn(courses, settings, now);
+    var cur = now.getHours() * 60 + now.getMinutes();
+    return list.filter(function (c) {
+      var m = courseMinutes(c, settings);
+      return cur >= m.start && cur < m.end;
+    });
+  }
+
+  /** 课程表顶部横幅与首页课程卡共用这一份文案 */
+  function courseBanner(courses, settings, now) {
+    if (!courses || !settings) return { state: 'none', text: '今天没课', course: null };
+    var list = coursesOn(courses, settings, now);
+    var cur = now.getHours() * 60 + now.getMinutes();
+    var i, m;
+
+    for (i = 0; i < list.length; i++) {
+      m = courseMinutes(list[i], settings);
+      if (cur >= m.start && cur < m.end) {
+        return {
+          state: 'now',
+          course: list[i],
+          text: '正在上 · ' + list[i].name + ' · ' + (list[i].location || '教室未填') +
+            ' · 还剩 ' + fmtLeft(m.end - cur)
+        };
+      }
+    }
+
+    if (!list.length) return { state: 'none', text: '今天没课', course: null };
+
+    for (i = 0; i < list.length; i++) {
+      m = courseMinutes(list[i], settings);
+      if (cur < m.start) {
+        var at = (settings.slotTimes[list[i].startSlot - 1] || '') + '';
+        return {
+          state: 'next',
+          course: list[i],
+          text: '下一节 ' + at + ' · ' + list[i].name + ' · ' + (list[i].location || '教室未填') +
+            ' · ' + fmtLeft(m.start - cur) + '后'
+        };
+      }
+    }
+
+    return { state: 'done', course: null, text: '今天的课上完了' };
+  }
+
+  /** 训练时长序列：[{date, minutes}]，只含有记录的 */
+  function durationSeries(logs) {
+    return (logs || [])
+      .filter(function (l) { return l.minutes != null && l.minutes > 0; })
+      .slice()
+      .sort(U.compareByDate)
+      .map(function (l) { return { date: l.date, minutes: l.minutes }; });
   }
 
   DM.logic = {
@@ -265,6 +351,12 @@
     bodyLast: bodyLast,
     bodyDelta: bodyDelta,
     bodySeries: bodySeries,
-    chartPath: chartPath
+    bodyMetric: bodyMetric,
+    chartPath: chartPath,
+    quoteOfDay: quoteOfDay,
+    fmtLeft: fmtLeft,
+    coursesAt: coursesAt,
+    courseBanner: courseBanner,
+    durationSeries: durationSeries
   };
 })(typeof window !== 'undefined' ? window : globalThis);

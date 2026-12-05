@@ -75,9 +75,19 @@
 
   function dateCN(d) { return monthDayCN(d) + ' ' + weekdayCN(d); }
 
+  /** 相对时间：今天 10:24 / 昨天 21:04 / 12/03 09:15 */
+  function fmtWhen(iso) {
+    var d = new Date(iso);
+    if (isNaN(d.getTime())) return '';
+    var now = new Date();
+    var hh = pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+    if (isSameDay(d, now)) return '今天 ' + hh;
+    if (isSameDay(d, addDays(now, -1))) return '昨天 ' + hh;
+    return (d.getMonth() + 1) + '/' + d.getDate() + ' ' + hh;
+  }
+
   /** 'HH:MM' -> 分钟 */
-  function hhmmToMin(s) {
-    var p = String(s == null ? '' : s).split(':');
+  function hhmmToMin(s) {    var p = String(s == null ? '' : s).split(':');
     var h = +p[0] || 0, m = +p[1] || 0;
     return h * 60 + m;
   }
@@ -180,6 +190,7 @@
     weekdayCN: weekdayCN,
     monthDayCN: monthDayCN,
     dateCN: dateCN,
+    fmtWhen: fmtWhen,
     hhmmToMin: hhmmToMin,
     minToHHMM: minToHHMM,
     uid: uid,

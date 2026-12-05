@@ -8,7 +8,7 @@
 
   var PREFIX = 'dongmo:';
   var VERSION = 1;
-  var SECTIONS = ['settings', 'courses', 'plans', 'fitness', 'body'];
+  var SECTIONS = ['settings', 'courses', 'plans', 'fitness', 'body', 'ideas'];
   var SNAP_KEEP = 7;
 
   var DEFAULT_SLOT_TIMES = [
@@ -16,7 +16,7 @@
     '16:00', '16:55', '19:00', '19:55', '20:50', '21:45'
   ];
 
-  var state = { settings: null, courses: [], plans: [], fitness: null, body: [] };
+  var state = { settings: null, courses: [], plans: [], fitness: null, body: [], ideas: [] };
   var meta = null;
   var listeners = [];
   var initialized = false;
@@ -246,6 +246,25 @@
     return out;
   }
 
+  function normalizeIdea(raw) {
+    if (!U.isObj(raw)) return null;
+    var text = s(raw.text, 500).trim();
+    if (!text) return null;
+    return {
+      id: s(raw.id) || U.uid('i'),
+      text: text,
+      createdAt: s(raw.createdAt) || U.nowIso()
+    };
+  }
+
+  /** 拾念按时间倒序存，最新的在最前 */
+  function normalizeIdeas(list) {
+    if (!U.isArr(list)) return [];
+    return list.map(normalizeIdea).filter(Boolean).sort(function (a, b) {
+      return String(b.createdAt).localeCompare(String(a.createdAt));
+    });
+  }
+
   /* ---------------- 生命周期 ---------------- */
 
   function init() {
@@ -258,6 +277,7 @@
     state.plans = normalizePlans(readRaw('plans', []));
     state.fitness = normalizeFitness(readRaw('fitness', null));
     state.body = normalizeBodyList(readRaw('body', []));
+    state.ideas = normalizeIdeas(readRaw('ideas', []));
 
     // 首次运行：把 seed.js 里的课程灌进来（只灌一次）
     if (!state.courses.length && !meta.seeded && U.isObj(root.DM_SEED)) {
@@ -315,7 +335,8 @@
       courses: U.clone(state.courses),
       plans: U.clone(state.plans),
       fitness: U.clone(state.fitness),
-      body: U.clone(state.body)
+      body: U.clone(state.body),
+      ideas: U.clone(state.ideas)
     };
   }
 
@@ -371,7 +392,8 @@
       courses: (d.courses || []).length,
       plans: (d.plans || []).length,
       logs: d.fitness && d.fitness.logs ? d.fitness.logs.length : 0,
-      body: (d.body || []).length
+      body: (d.body || []).length,
+      ideas: (d.ideas || []).length
     };
   }
 
@@ -404,6 +426,7 @@
     if (!U.isArr(d.body)) return '身体数据格式不对';
     if (U.isArr(d.courses) && d.courses.length && !U.isObj(d.courses[0])) return '课程条目格式不对';
     if (U.isArr(d.plans) && d.plans.length && !U.isObj(d.plans[0])) return '计划条目格式不对';
+    if (d.ideas != null && !U.isArr(d.ideas)) return '拾念数据格式不对';
     return null;
   }
 
@@ -417,12 +440,14 @@
     state.plans = normalizePlans(data.plans);
     state.fitness = normalizeFitness(data.fitness);
     state.body = normalizeBodyList(data.body);
+    state.ideas = normalizeIdeas(data.ideas);
 
     writeRaw('settings', state.settings);
     writeRaw('courses', state.courses);
     writeRaw('plans', state.plans);
     writeRaw('fitness', state.fitness);
     writeRaw('body', state.body);
+    writeRaw('ideas', state.ideas);
     meta.lastWriteAt = U.nowIso();
     try { writeRaw('meta', meta); } catch (e) { /* 同上 */ }
     emit('all');
@@ -431,7 +456,7 @@
   /* ---------------- 测试用 ---------------- */
 
   function reset() {
-    state = { settings: null, courses: [], plans: [], fitness: null, body: [] };
+    state = { settings: null, courses: [], plans: [], fitness: null, body: [], ideas: [] };
     meta = null;
     initialized = false;
     listeners = [];
@@ -472,6 +497,8 @@
     normalizeBody: normalizeBody,
     normalizeSettings: normalizeSettings,
     normalizeFitness: normalizeFitness,
-    normalizeWeeks: normalizeWeeks
+    normalizeWeeks: normalizeWeeks,
+    normalizeIdea: normalizeIdea,
+    normalizeIdeas: normalizeIdeas
   };
 })(typeof window !== 'undefined' ? window : globalThis);

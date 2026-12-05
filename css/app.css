@@ -614,27 +614,6 @@ a { color: inherit; text-decoration: none; }
 .course__name { font-weight: 650; font-size: 13px; line-height: 1.3; }
 .course__meta { font-size: 11.5px; color: var(--muted); line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-.grid__now {
-  position: absolute;
-  left: 57px;
-  right: 0;
-  height: 2px;
-  background: var(--danger);
-  z-index: 5;
-  pointer-events: none;
-  top: calc(var(--head-h) + var(--rows) * var(--row-h) * var(--offset));
-}
-.grid__now::before {
-  content: "";
-  position: absolute;
-  left: -3px;
-  top: -3px;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--danger);
-}
-
 /* 详情 / 表单 */
 
 .detail { margin: 0; }
@@ -906,3 +885,157 @@ a { color: inherit; text-decoration: none; }
   transition: border-color .12s, background .12s;
 }
 .dropzone.is-over { border-color: var(--accent); background: var(--accent-soft); color: var(--fg); }
+
+/* ---------------- v1.1 新增 ---------------- */
+
+/* 首页古诗条 */
+.quote {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 14px 16px;
+  margin-bottom: 20px;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--card);
+  box-shadow: var(--shadow);
+  cursor: pointer;
+  user-select: none;
+}
+.quote:hover { border-color: var(--line-strong); }
+.quote__text { font-size: 16.5px; font-weight: 500; letter-spacing: .02em; line-height: 1.5; }
+.quote__from { font-size: 12.5px; color: var(--muted); }
+
+/* 课程表顶部「当前课程」横幅 */
+.nowbar {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 10px 14px;
+  margin-bottom: 14px;
+  border-radius: var(--r-sm);
+  background: var(--bg-soft);
+  font-size: 13.5px;
+  line-height: 1.4;
+}
+.nowbar__dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--muted);
+  flex: 0 0 auto;
+}
+.nowbar.is-now { background: var(--accent-soft); color: var(--fg); }
+.nowbar.is-now .nowbar__dot { background: var(--accent); animation: nowpulse 2.2s ease-in-out infinite; }
+.nowbar.is-next .nowbar__dot { background: var(--warn); }
+.nowbar.is-done, .nowbar.is-none { color: var(--muted); }
+
+@keyframes nowpulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: .35; transform: scale(.82); }
+}
+
+/* 正在上的课 */
+.course.is-now {
+  background: var(--accent-soft);
+  border-left-color: var(--accent);
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+.course.is-now .course__name { color: var(--fg); }
+
+/* 首页课程卡里的当前课程行 */
+.card__now {
+  padding: 8px 16px;
+  font-size: 12.5px;
+  color: var(--muted);
+  border-bottom: 1px solid var(--line);
+  background: var(--bg-soft);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.card__now.is-now { color: var(--fg); background: var(--accent-soft); font-weight: 500; }
+
+/* 首页拾念快速记录 */
+.card--wide { margin-top: 16px; }
+.quick { margin-bottom: 8px; }
+.quick__input {
+  width: 100%;
+  padding: 9px 12px;
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--fg);
+  outline: none;
+}
+.quick__input:focus { border-style: solid; border-color: var(--accent); }
+.hidea { display: flex; gap: 10px; padding: 5px 4px; font-size: 13.5px; }
+.hidea__time { color: var(--muted); font-size: 12px; white-space: nowrap; min-width: 74px; }
+.hidea__text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* 拾念页 */
+.add--top { margin: 0 0 16px; }
+.ideas { list-style: none; margin: 0; padding: 0; }
+.idea {
+  position: relative;
+  padding: 12px 40px 12px 14px;
+  margin-bottom: 8px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+}
+.idea:hover { border-color: var(--line-strong); }
+.idea__meta { font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+.idea__text {
+  font-size: 14.5px;
+  line-height: 1.65;
+  cursor: text;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.idea__edit {
+  width: 100%;
+  padding: 6px 8px;
+  border: 1px solid var(--accent);
+  border-radius: var(--r-xs);
+  background: var(--bg);
+  outline: none;
+}
+.idea__del {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+  border-radius: 7px;
+  opacity: 0;
+}
+.idea:hover .idea__del { opacity: 1; }
+.idea__del:hover { background: var(--danger-bg); color: var(--danger); }
+.idea__del .i { width: 14px; height: 14px; }
+
+/* 训练计时器 */
+.fit-card__foot--split { justify-content: space-between; align-items: center; flex-wrap: wrap; }
+.fit-timer-box { display: flex; align-items: center; gap: 8px; }
+.fit-timer {
+  font-family: var(--mono);
+  font-size: 14px;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 图表块 */
+.chart-block {
+  padding: 10px 0 14px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 12px;
+}
+.chart-block__title { font-size: 13px; color: var(--fg-soft); font-weight: 600; margin-bottom: 6px; }
+.chart--sm { height: 120px; }

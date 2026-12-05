@@ -20,6 +20,7 @@
     calendar: '<rect x="3.5" y="5" width="17" height="15.5" rx="2.2"/><path d="M3.5 9.6h17M8 3.2v3.4M16 3.2v3.4"/>',
     list: '<path d="M9 6.5h11M9 12h11M9 17.5h11"/><circle cx="4.6" cy="6.5" r="1.2"/><circle cx="4.6" cy="12" r="1.2"/><circle cx="4.6" cy="17.5" r="1.2"/>',
     dumbbell: '<path d="M6.5 8.5v7M3.6 10v4M17.5 8.5v7M20.4 10v4M6.5 12h11"/>',
+    bulb: '<path d="M12 3.6a5.4 5.4 0 0 0-3 9.9v2.1h6v-2.1a5.4 5.4 0 0 0-3-9.9z"/><path d="M9.9 18.3h4.2M10.6 20.6h2.8"/>',
     plus: '<path d="M12 5.5v13M5.5 12h13"/>',
     x: '<path d="M6 6l12 12M18 6 6 18"/>',
     check: '<path d="M4.8 12.6 9.6 17.4 19.2 6.6"/>',

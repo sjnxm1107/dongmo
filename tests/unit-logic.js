@@ -169,6 +169,106 @@ t('validateCourse：越界星期与节次被拦', () => {
   ok(L.validateCourse({ name: '课', day: 1, startSlot: 1, endSlot: 13 }), '节次 13 应被拦');
 });
 
+/* ---------- v1.1 新增：当前课程与时长 ---------- */
+
+const FRIDAY = new Date(2026, 11, 4);
+const ENG = {
+  id: 'c-eng', name: '大学英语A（Ⅲ）', teacher: '佐媛', location: '3号楼-209',
+  day: 5, startSlot: 1, endSlot: 2, weeks: [], note: ''
+};
+
+t('fmtLeft：分钟 / 小时 / 小时加分钟', () => {
+  eq(L.fmtLeft(25), '25 分钟');
+  eq(L.fmtLeft(60), '1 小时');
+  eq(L.fmtLeft(80), '1 小时 20 分钟');
+  eq(L.fmtLeft(0), '0 分钟');
+  eq(L.fmtLeft(-5), '0 分钟');
+});
+
+t('coursesAt：课中返回这门课', () => {
+  const r = L.coursesAt([ENG], SETTINGS, new Date(2026, 11, 4, 8, 30));
+  eq(r.length, 1);
+  eq(r[0].name, '大学英语A（Ⅲ）');
+});
+
+t('coursesAt：下课后不返回', () => {
+  eq(L.coursesAt([ENG], SETTINGS, new Date(2026, 11, 4, 9, 50)).length, 0);
+});
+
+t('coursesAt：上课前一分钟不返回', () => {
+  eq(L.coursesAt([ENG], SETTINGS, new Date(2026, 11, 4, 7, 59)).length, 0);
+});
+
+t('courseBanner：上课中显示「正在上」和「还剩」', () => {
+  const b = L.courseBanner([ENG], SETTINGS, new Date(2026, 11, 4, 8, 30));
+  eq(b.state, 'now');
+  ok(b.text.indexOf('正在上') === 0, '开头是正在上');
+  ok(b.text.indexOf('还剩') > 0, '带还剩');
+  ok(b.text.indexOf('3号楼-209') > 0, '带教室');
+});
+
+t('courseBanner：课前显示「下一节」', () => {
+  const b = L.courseBanner([ENG], SETTINGS, new Date(2026, 11, 4, 7, 0));
+  eq(b.state, 'next');
+  ok(b.text.indexOf('下一节') === 0, '开头是下一节');
+  ok(b.text.indexOf('08:00') > 0, '带上课时间');
+});
+
+t('courseBanner：都上完了', () => {
+  const b = L.courseBanner([ENG], SETTINGS, new Date(2026, 11, 4, 20, 0));
+  eq(b.state, 'done');
+  eq(b.text, '今天的课上完了');
+});
+
+t('courseBanner：今天没课', () => {
+  const b = L.courseBanner([], SETTINGS, new Date(2026, 11, 4, 8, 30));
+  eq(b.state, 'none');
+  eq(b.text, '今天没课');
+});
+
+t('courseBanner：周六不显示周五的课', () => {
+  const b = L.courseBanner([ENG], SETTINGS, new Date(2026, 11, 5, 8, 30));
+  eq(b.state, 'none');
+});
+
+t('courseBanner：两门课同时上时优先显示正在上的那门', () => {
+  const other = {
+    id: 'c-other', name: '中国共产党历史', day: 5, startSlot: 1, endSlot: 3, weeks: [], location: '2号楼-400'
+  };
+  const b = L.courseBanner([ENG, other], SETTINGS, new Date(2026, 11, 4, 9, 0));
+  eq(b.state, 'now');
+  ok(b.text.indexOf('大学英语A') > 0 || b.text.indexOf('中国共产党历史') > 0);
+});
+
+t('durationSeries：只留有时长的，按日期升序', () => {
+  const logs = [
+    { date: '2026-12-03', minutes: 50 },
+    { date: '2026-12-01', minutes: null },
+    { date: '2026-12-02', minutes: 45 },
+    { date: '2026-12-04', minutes: 0 }
+  ];
+  const s = L.durationSeries(logs);
+  eq(s.map(x => x.date), ['2026-12-02', '2026-12-03']);
+  eq(s.map(x => x.minutes), [45, 50]);
+});
+
+t('durationSeries：空输入返回空数组', () => {
+  eq(L.durationSeries([]), []);
+  eq(L.durationSeries(null), []);
+});
+
+t('bodyMetric：取指定指标并跳过没填的', () => {
+  const body = [
+    { date: '2026-12-01', weight: 69, waist: null },
+    { date: '2026-12-03', weight: 68.5, waist: 82 },
+    { date: '2026-12-04', weight: 68, waist: 81.5 }
+  ];
+  eq(L.bodyMetric(body, 'weight').length, 3);
+  eq(L.bodyMetric(body, 'waist').length, 2);
+  eq(L.bodyMetric(body, 'waist')[0].value, 82);
+  eq(L.bodyMetric(body, 'chest').length, 0);
+});
+
 /* ---------- 汇总 ---------- */
 console.log('');
 for (const f of fails) console.log('  FAIL  ' + f.name + '\n        ' + f.msg);

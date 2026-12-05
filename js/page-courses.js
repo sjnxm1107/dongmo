@@ -101,8 +101,14 @@
       }
     }
 
+    var nowIds = {};
+    if (isThisWeek) {
+      DM.logic.coursesAt(courses(), st, today).forEach(function (c) { nowIds[c.id] = true; });
+    }
+
     coursesOfWeek(w).forEach(function (c) {
-      html += '<button type="button" class="course" data-id="' + U.esc(c.id) + '" ' +
+      html += '<button type="button" class="course' + (nowIds[c.id] ? ' is-now' : '') +
+        '" data-id="' + U.esc(c.id) + '" ' +
         'style="grid-row:' + (c.startSlot + 1) + '/' + (c.endSlot + 2) + ';grid-column:' + (c.day + 1) + '">' +
         '<span class="course__name">' + U.esc(c.name) + '</span>' +
         (c.teacher ? '<span class="course__meta">' + U.esc(c.teacher) + '</span>' : '') +
@@ -110,26 +116,17 @@
         '</button>';
     });
 
-    // 本周的当前时间线
-    if (isThisWeek) {
-      var off = nowOffset(slots);
-      if (off != null) {
-        html += '<div class="grid__now" style="--offset:' + off.toFixed(4) + '"></div>';
-      }
-    }
-
     html += '</div></div>';
     return html;
   }
 
-  function nowOffset(slots) {
-    if (!slots || !slots.length) return null;
-    var first = U.hhmmToMin(slots[0]);
-    var last = U.hhmmToMin(slots[slots.length - 1]) + 45;
-    var now = new Date();
-    var cur = now.getHours() * 60 + now.getMinutes();
-    if (cur < first || cur > last) return null;
-    return (cur - first) / (last - first);
+  /** 顶部「当前课程」横幅，与首页课程卡共用同一份文案 */
+  function tplBanner() {
+    var b = DM.logic.courseBanner(courses(), settings(), new Date());
+    return '<div class="nowbar is-' + b.state + '">' +
+      '<span class="nowbar__dot"></span>' +
+      '<span class="nowbar__text">' + U.esc(b.text) + '</span>' +
+      '</div>';
   }
 
   function tplDetail(c) {
@@ -332,7 +329,7 @@
     if (!host) return;
     ensureWeek();
     var empty = courses().length === 0;
-    host.innerHTML = tplHead() + tplWeekbar(viewWeek) +
+    host.innerHTML = tplHead() + tplBanner() + tplWeekbar(viewWeek) +
       (empty
         ? '<div class="empty">还没有课。点右上角「新建课程」加一节。</div>'
         : tplGrid(viewWeek));

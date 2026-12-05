@@ -16,6 +16,15 @@
   var partialOk = false;     // 部分勾选时是否已提示过一次
   var bodyRange = 30;        // 30 / 90 / 0(全部)
 
+  var METRICS = [
+    ['weight', '体重', 'kg'],
+    ['bodyFat', '体脂', '%'],
+    ['waist', '腰围', 'cm'],
+    ['chest', '胸围', 'cm'],
+    ['arm', '臂围', 'cm']
+  ];
+  var metric = 'weight';
+
   function fitness() { return DM.store.get('fitness'); }
   function bodyData() { return DM.store.get('body'); }
   function isBlankPlan(f) {
@@ -74,6 +83,56 @@
     }).join('') + '</div>';
   }
 
+  /* ---------------- 计时器 ---------------- */
+
+  var TIMER_KEY = 'dongmo:timer';
+
+  function getTimer() {
+    var raw = null;
+    try { raw = localStorage.getItem(TIMER_KEY); } catch (e) { return null; }
+    if (!raw) return null;
+    var t = null;
+    try { t = JSON.parse(raw); } catch (e) { return null; }
+    if (!t || t.date !== U.todayStr()) return null;
+    return t;
+  }
+
+  function startTimer() {
+    var t = { date: U.todayStr(), startedAt: U.nowIso() };
+    try { localStorage.setItem(TIMER_KEY, JSON.stringify(t)); } catch (e) { /* 存不下就不计时 */ }
+    return t;
+  }
+
+  function clearTimer() {
+    try { localStorage.removeItem(TIMER_KEY); } catch (e) { /* 忽略 */ }
+  }
+
+  function fmtClock(ms) {
+    var s = Math.max(0, Math.floor(ms / 1000));
+    var h = Math.floor(s / 3600);
+    var m = Math.floor((s % 3600) / 60);
+    var sec = s % 60;
+    return (h ? h + ':' : '') + U.pad2(m) + ':' + U.pad2(sec);
+  }
+
+  var tickHandle = null;
+
+  function startTimerTick() {
+    if (tickHandle) return;
+    tickHandle = setInterval(function () {
+      if (!host) return;
+      var el = host.querySelector('#fit-timer');
+      if (!el) return;
+      var t = getTimer();
+      if (!t) { el.textContent = ''; return; }
+      el.textContent = '已练 ' + fmtClock(Date.now() - new Date(t.startedAt).getTime());
+    }, 1000);
+  }
+
+  function stopTimerTick() {
+    if (tickHandle) { clearInterval(tickHandle); tickHandle = null; }
+  }
+
   /* ---------------- 今日训练 ---------------- */
 
   function tplToday() {
@@ -119,15 +178,22 @@
 
     var doneCount = d.exercises.filter(function (e) { return e.done; }).length;
 
+    var timer = getTimer();
+    var timerHtml = timer
+      ? '<span class="fit-timer" id="fit-timer">已练 ' +
+      fmtClock(Date.now() - new Date(timer.startedAt).getTime()) + '</span>' +
+      '<button class="btn btn--sm btn--ghost" type="button" data-act="stop-timer">重置</button>'
+      : '<button class="btn btn--sm" type="button" data-act="start-timer">开始训练</button>';
+
     return '<div class="fit-card">' +
       '<div class="fit-card__head"><b>今天 · ' + U.weekdayCN(now) + '</b>' +
       '<span class="tag">' + U.esc(w.label || '训练') + '</span>' +
       '<span class="dim">' + doneCount + ' / ' + d.exercises.length + '</span></div>' +
-      '<div class="fit-card__body">' + rows +
-      '<label class="field" style="margin-top:10px"><span class="field__label">备注</span>' +
-      '<input class="input" id="fit-note" maxlength="100" placeholder="重量、感觉、哪里不舒服…"></label>' +
+      '<div class="fit-card__body">' + rows + '</div>' +
+      '<div class="fit-card__foot fit-card__foot--split">' +
+      '<div class="fit-timer-box">' + timerHtml + '</div>' +
+      '<button class="btn btn--primary" type="button" data-act="finish">完成今天的训练</button>' +
       '</div>' +
-      '<div class="fit-card__foot"><button class="btn btn--primary" type="button" data-act="finish">完成今天的训练</button></div>' +
       '</div>';
   }
 
@@ -264,8 +330,32 @@
         '</div></details>';
     }).join('');
 
+    var series = DM.logic.durationSeries(fitness().logs);
+    var chart = '';
+    if (series.length > 1) {
+      var gd = DM.logic.chartPath(series.map(function (s) {
+        return { date: s.date, value: s.minutes };
+      }), 600, 120, 16);
+      chart = '<div class="chart-block">' +
+        '<div class="chart-block__title">每次训练时长（分钟）</div>' +
+        '<svg class="chart chart--sm" viewBox="0 0 600 120" preserveAspectRatio="none" role="img" aria-label="训练时长">' +
+        '<path d="' + gd.line + '" fill="none" stroke="currentColor" stroke-width="2" ' +
+        'vector-effect="non-scaling-stroke" stroke-linejoin="round" stroke-linecap="round"/>' +
+        gd.dots.map(function (d) {
+          return '<circle cx="' + d.x + '" cy="' + d.y + '" r="2.6" fill="currentColor"/>';
+        }).join('') +
+        '</svg>' +
+        '<div class="dim" style="font-size:12.5px">最近一次 ' + series[series.length - 1].minutes + ' 分钟 · ' +
+        series[series.length - 1].date.slice(5).replace('-', '/') + '</div>' +
+        '</div>';
+    } else if (series.length === 1) {
+      chart = '<div class="chart-block">' +
+        '<div class="chart-block__title">每次训练时长（分钟）</div>' +
+        '<p class="dim">目前只有 1 次有时长的记录，再练一次就有折线了。</p></div>';
+    }
+
     var now = new Date();
-    return '<div class="fit-card"><div class="fit-card__body">' + rows + '</div>' +
+    return '<div class="fit-card"><div class="fit-card__body">' + chart + rows + '</div>' +
       '<div class="fit-card__foot"><span class="dim">' + tplStatLine() + '</span></div></div>';
   }
 
@@ -273,56 +363,64 @@
 
   function tplBody() {
     var list = bodyData();
-    var last = DM.logic.bodyLast(list);
-    var delta = DM.logic.bodyDelta(list);
-    var series = DM.logic.bodySeries(list, bodyRange, new Date());
-    var g = DM.logic.chartPath(series, 600, 160, 20);
+    var m = METRICS.filter(function (x) { return x[0] === metric; })[0] || METRICS[0];
+    var key = m[0];
+    var unit = m[2];
+
+    var series = DM.logic.bodyMetric(list, key);
+    if (bodyRange) {
+      var from = U.dateStr(U.addDays(new Date(), -(bodyRange - 1)));
+      series = series.filter(function (p) { return p.date >= from; });
+    }
+
+    var lastVal = series.length ? series[series.length - 1] : null;
+    var prev = series.length > 1 ? series[series.length - 2] : null;
+    var delta = (lastVal && prev) ? Math.round((lastVal.value - prev.value) * 10) / 10 : null;
 
     var head;
-    if (!last) {
-      head = '<div class="empty">还没记过体重，记一次就有曲线了。</div>';
+    if (!lastVal) {
+      head = '<div class="empty">「' + m[1] + '」还没有记录。</div>';
     } else {
       var arrow = delta == null ? '' : (delta > 0 ? ' ↑' : (delta < 0 ? ' ↓' : ' —'));
       var arrowCls = delta == null ? 'dim' : (delta > 0 ? 'is-up' : (delta < 0 ? 'is-down' : 'dim'));
       head = '<div class="bignum">' +
-        '<b>' + last.weight.toFixed(1) + '</b><span class="unit">kg</span>' +
+        '<b>' + (Math.round(lastVal.value * 10) / 10) + '</b>' +
+        '<span class="unit">' + unit + '</span>' +
         '<span class="' + arrowCls + '">' + (delta == null ? '' : Math.abs(delta).toFixed(1) + arrow) + '</span>' +
-        '<span class="dim">上次 ' + last.date.slice(5).replace('-', '/') + '</span>' +
+        '<span class="dim">' + lastVal.date.slice(5).replace('-', '/') + '</span>' +
         '</div>';
     }
 
     var svg = '';
     if (series.length) {
+      var g = DM.logic.chartPath(series, 600, 160, 20);
       var path = '<path d="' + g.line + '" fill="none" stroke="currentColor" stroke-width="2" ' +
         'vector-effect="non-scaling-stroke" stroke-linejoin="round" stroke-linecap="round"/>';
       var dots = g.dots.map(function (d) {
         return '<circle cx="' + d.x + '" cy="' + d.y + '" r="3" ' +
           'fill="currentColor" stroke="none" vector-effect="non-scaling-stroke"/>';
       }).join('');
-      svg = '<svg class="chart" viewBox="0 0 600 160" preserveAspectRatio="none" role="img" aria-label="体重曲线">' +
-        path + dots + '</svg>';
+      svg = '<svg class="chart" viewBox="0 0 600 160" preserveAspectRatio="none" role="img" aria-label="' +
+        m[1] + '曲线">' + path + dots + '</svg>';
     }
+
+    var metrics = METRICS.map(function (x) {
+      return '<button type="button" class="btn btn--sm' + (metric === x[0] ? ' is-on' : '') +
+        '" data-metric="' + x[0] + '">' + x[1] + '</button>';
+    }).join('');
 
     var ranges = [[30, '近 30 天'], [90, '近 90 天'], [0, '全部']].map(function (r) {
       return '<button type="button" class="btn btn--sm' + (bodyRange === r[0] ? ' is-on' : '') +
         '" data-range="' + r[0] + '">' + r[1] + '</button>';
     }).join('');
 
-    var extras = '';
-    if (last) {
-      var bits = [];
-      if (last.bodyFat != null) bits.push('体脂 ' + last.bodyFat + '%');
-      if (last.chest != null) bits.push('胸围 ' + last.chest);
-      if (last.waist != null) bits.push('腰围 ' + last.waist);
-      if (last.arm != null) bits.push('臂围 ' + last.arm);
-      if (bits.length) extras = '<p class="dim" style="margin-top:8px">' + bits.join(' · ') + '</p>';
-    }
-
     return '<div class="fit-card">' +
-      '<div class="fit-card__head"><b>体重</b>' +
+      '<div class="fit-card__head"><b>' + m[1] + '</b>' +
       '<button class="btn btn--sm" type="button" data-act="add-body">' + icon('plus') + '记录一次</button></div>' +
-      '<div class="fit-card__body">' + head + svg +
-      '<div class="chart-range">' + ranges + '</div>' + extras +
+      '<div class="fit-card__body">' +
+      '<div class="chart-range" style="margin-bottom:12px">' + metrics + '</div>' +
+      head + svg +
+      '<div class="chart-range">' + ranges + '</div>' +
       '</div></div>';
   }
 
@@ -415,9 +513,50 @@
       return;
     }
 
-    var noteEl = host.querySelector('#fit-note');
+    var t = getTimer();
+    var guess = t
+      ? Math.max(1, Math.round((Date.now() - new Date(t.startedAt).getTime()) / 60000))
+      : null;
+    openFinishForm(d, guess);
+  }
+
+  /** 完成时弹一层：时长可以改，备注在这里填 */
+  function openFinishForm(d, guess) {
+    var checked = d.exercises.filter(function (e) { return e.done; }).length;
+
+    var body = '<p class="modal__text" style="margin-bottom:12px">' +
+      U.esc(d.label || '训练') + ' · ' + checked + ' / ' + d.exercises.length + ' 个动作已勾。</p>' +
+      '<div class="field"><label class="field__label" for="f-min">练了多久（分钟）</label>' +
+      '<input class="input" type="number" id="f-min" min="1" max="600" value="' +
+      (guess == null ? '' : guess) + '" placeholder="可以不填"></div>' +
+      '<div class="field"><label class="field__label" for="f-note">备注</label>' +
+      '<input class="input" id="f-note" maxlength="100" placeholder="重量、感觉、哪里不舒服…"></div>';
+
+    var foot = '<button class="btn btn--ghost" type="button" data-act="cancel">取消</button>' +
+      '<button class="btn btn--primary" type="button" data-act="save">记下</button>';
+
+    var box = DM.ui.openModal({ title: '完成今天的训练', body: body, footer: foot });
+
+    box.addEventListener('click', function (e) {
+      if (e.target.closest('[data-act="cancel"]')) { DM.ui.closeModal(); return; }
+      if (!e.target.closest('[data-act="save"]')) return;
+
+      var mins = parseInt(box.querySelector('#f-min').value, 10);
+      if (!isFinite(mins) || mins <= 0) mins = null;
+      else mins = Math.min(600, mins);
+      var note = String(box.querySelector('#f-note').value || '').trim().slice(0, 100);
+
+      saveWorkout(d, mins, note);
+      clearTimer();
+      DM.ui.closeModal();
+      render();
+      DM.ui.toast(mins ? '记下了 · ' + mins + ' 分钟' : '记下了');
+    });
+  }
+
+  function saveWorkout(d, minutes, note) {
     var now = new Date();
-    var log = {
+    fitness().logs.push({
       id: U.uid('l'),
       date: d.date,
       weekday: DM.logic.dayIndex(now),
@@ -425,17 +564,13 @@
       exercises: d.exercises.map(function (e) {
         return { name: e.name, sets: e.sets, reps: e.reps, done: !!e.done, weight: e.weight };
       }),
-      minutes: null,
-      note: noteEl ? String(noteEl.value || '').trim().slice(0, 100) : '',
+      minutes: minutes,
+      note: note,
       completedAt: U.nowIso()
-    };
-
-    fitness().logs.push(log);
+    });
     DM.store.save('fitness');
     draft = null;
     partialOk = false;
-    render();
-    DM.ui.toast('记下了，今天练完');
   }
 
   function useDemo() {
@@ -496,6 +631,12 @@
         return;
       }
 
+      var metricBtn = e.target.closest('[data-metric]');
+      if (metricBtn) { metric = metricBtn.dataset.metric; render(); return; }
+
+      var rangeBtn = e.target.closest('[data-range]');
+      if (rangeBtn) { bodyRange = +rangeBtn.dataset.range; render(); return; }
+
       var actEl = e.target.closest('[data-act]');
       if (!actEl) return;
       var act = actEl.dataset.act;
@@ -511,6 +652,8 @@
         return;
       }
       if (act === 'finish') { finishWorkout(); return; }
+      if (act === 'start-timer') { startTimer(); render(); startTimerTick(); return; }
+      if (act === 'stop-timer') { clearTimer(); render(); return; }
       if (act === 'use-demo') { useDemo(); return; }
       if (act === 'go-logs') { tab = 'logs'; render(); return; }
       if (act === 'edit-day') {
@@ -519,9 +662,6 @@
         return;
       }
       if (act === 'add-body') { openBodyForm(); return; }
-
-      var rangeBtn = e.target.closest('[data-range]');
-      if (rangeBtn) { bodyRange = +rangeBtn.dataset.range; render(); }
     });
 
     host.addEventListener('input', function (e) {
@@ -533,12 +673,14 @@
       var v = parseFloat(e.target.value);
       d.exercises[i].weight = isFinite(v) && v >= 0 ? Math.round(v * 10) / 10 : null;
     });
+
+    startTimerTick();
   }
 
   DM.page.fitness = {
     mount: mount,
     render: render,
-    unmount: function () { host = null; },
+    unmount: function () { host = null; stopTimerTick(); },
     // 给测试用
     _setTab: function (t) { tab = t; },
     _tab: function () { return tab; },
