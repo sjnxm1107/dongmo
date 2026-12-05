@@ -162,8 +162,16 @@
 
     var w = DM.logic.todayWorkout(f, now);
     if (w.rest) {
-      return '<div class="fit-card"><div class="empty">今天是休息日。<br>本周已练 ' +
-        DM.logic.countInWeek(f.logs, now) + ' 次。</div></div>';
+      return '<div class="fit-card">' +
+        '<div class="fit-card__head"><b>今天 · ' + U.weekdayCN(now) + '</b>' +
+        '<span class="tag">休息日</span>' +
+        '<button class="btn btn--sm" type="button" data-act="edit-plan" style="margin-left:auto">编辑计划</button>' +
+        '</div>' +
+        '<div class="fit-card__body"><div class="empty">今天是休息日。<br>本周已练 ' +
+        DM.logic.countInWeek(f.logs, now) + ' 次。<br>' +
+        '<span class="dim">想练的话，点右上角「编辑计划」，把今天改成训练日。</span>' +
+        '</div></div>' +
+        '</div>';
     }
 
     var d = ensureDraft();
@@ -197,6 +205,7 @@
       '<div class="fit-card__body">' + rows + '</div>' +
       '<div class="fit-card__foot fit-card__foot--split">' +
       '<div class="fit-timer-box">' + timerHtml +
+      '<button class="btn btn--sm" type="button" data-act="voice-test">试听</button>' +
       '<button class="btn btn--sm" type="button" data-act="speak">' +
       (speaking ? '停止播报' : '开始播报') + '</button>' +
       '</div>' +
@@ -701,6 +710,38 @@
 
   /* ---------------- 语音播报 ---------------- */
 
+  /** 看看这台机器有没有可用的中文语音 */
+  function voiceInfo() {
+    var synth = window.speechSynthesis;
+    if (!synth) return { ok: false, text: '这个浏览器不支持语音合成' };
+
+    var vs = [];
+    try { vs = synth.getVoices() || []; } catch (e) { vs = []; }
+
+    var zh = vs.filter(function (v) {
+      return (/^zh/i).test(v.lang || '') || /Chinese|中文|普通话/i.test(v.name || '');
+    });
+
+    if (!zh.length) {
+      return { ok: false, text: '系统里没找到中文语音（一共 ' + vs.length + ' 个语音）' };
+    }
+    return { ok: true, text: '语音可用：' + zh[0].name + '（共 ' + vs.length + ' 个语音）' };
+  }
+
+  /** 试听：说一句短话，同时把语音情况告诉你 */
+  function voiceTest() {
+    var info = voiceInfo();
+    DM.ui.toast(info.text);
+    if (!info.ok) return;
+
+    var synth = window.speechSynthesis;
+    synth.cancel();
+    var u = new SpeechSynthesisUtterance('测试语音，一二三四五');
+    u.lang = 'zh-CN';
+    u.rate = 1;
+    try { synth.speak(u); } catch (e) { /* 忽略 */ }
+  }
+
   function stopSpeak(quiet) {
     if (speakTimer) { clearTimeout(speakTimer); speakTimer = null; }
     if (window.speechSynthesis) window.speechSynthesis.cancel();
@@ -762,6 +803,7 @@
 
   function mount(el) {
     host = el;
+    tab = 'body';           // 每次进来先看身体数据
     if (el.__dmFitnessBound) return;
     el.__dmFitnessBound = true;
 
@@ -795,6 +837,7 @@
       }
       if (act === 'finish') { finishWorkout(); return; }
       if (act === 'speak') { speakWorkout(); return; }
+      if (act === 'voice-test') { voiceTest(); return; }
       if (act === 'del-log') {
         var logEl = e.target.closest('.log');
         if (logEl) removeLog(logEl.dataset.id);
