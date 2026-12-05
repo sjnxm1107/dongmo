@@ -436,12 +436,12 @@
     var st = settings();
     var last = DM.logic.bodyLast(list);
 
-    // 右侧四个卡片：[字段, 名称, 单位, 连线高度]
+    // 四项：[字段, 名称, 单位, 卡片位置(%), 连线起点 x(%), 连线起点 y(%)]
     var CARDS = [
-      ['arm', '臂围', 'cm', 118],
-      ['waist', '腰围', 'cm', 150],
-      ['hip', '臀围', 'cm', 196],
-      ['bodyFat', '体脂', '%', 62]
+      ['bodyFat', '体脂', '%', 8, 56, 12],
+      ['arm', '臂围', 'cm', 30, 66, 32],
+      ['waist', '腰围', 'cm', 46, 64, 44],
+      ['hip', '臀围', 'cm', 62, 64, 53]
     ];
 
     function valOf(key) {
@@ -452,66 +452,51 @@
 
     var cards = CARDS.map(function (c) {
       var v = valOf(c[0]);
-      return '<div class="bcard" style="top:' + (c[3] - 28) + 'px">' +
+      return '<div class="bcard" style="top:' + c[3] + '%">' +
         '<span class="bcard__name">' + c[1] + '</span>' +
         '<b class="bcard__val">' + (v == null ? '—' : v) + '</b>' +
         '<span class="bcard__unit">' + c[2] + '</span>' +
         '</div>';
     }).join('');
 
-    // 连线：从人体各部位拉到右边缘（y 和卡片中心对齐）
-    var LINES = [
-      [58, 118, 186, 118],
-      [100, 150, 186, 150],
-      [100, 196, 186, 196],
-      [103, 62, 186, 62]
-    ];
-    var lines = LINES.map(function (l, i) {
-      return '<line class="bmap__line" x1="' + l[0] + '" y1="' + l[1] +
-        '" x2="' + l[2] + '" y2="' + l[3] + '" style="animation-delay:' + (0.1 + i * 0.07) + 's"/>';
+    var lines = CARDS.map(function (c, i) {
+      return '<line class="bmap__line" x1="' + c[4] + '" y1="' + c[5] +
+        '" x2="77" y2="' + (c[3] + 3.3) + '" style="animation-delay:' + (0.25 + i * 0.08) + 's"/>';
     }).join('');
-
-    var fig =
-      '<svg class="bmap__svg" viewBox="0 0 190 360" role="img" aria-label="身体部位示意">' +
-      '<circle class="bmap__body" cx="80" cy="42" r="23"/>' +
-      '<rect class="bmap__body" x="70" y="62" width="20" height="14" rx="5"/>' +
-      '<path class="bmap__body" d="M58 78h44l7 26-3 68H54l-3-68z"/>' +
-      '<path class="bmap__body" d="M58 84l-15 9-9 52 11 3 11-45z"/>' +
-      '<path class="bmap__body" d="M102 84l15 9 9 52-11 3-11-45z"/>' +
-      '<path class="bmap__body" d="M61 176h19l-2 62-6 92H55l-2-92z"/>' +
-      '<path class="bmap__body" d="M90 176h19l8 62-2 92H99l-6-92z"/>' +
-      lines +
-      '</svg>';
 
     var info = '身高 ' + st.height + ' cm · 年龄 ' + st.age +
       (last ? ' · 体重 ' + last.weight.toFixed(1) + ' kg' : '');
 
     return '<div class="fit-card"><div class="fit-card__body">' +
-      '<div class="bmap">' +
-      '<div class="bmap__figure">' + fig + '</div>' +
-      '<div class="bmap__cards">' + cards + '</div>' +
+      '<div class="bmwrap">' +
+      '<img class="bmwrap__img" src="assets/body.png" alt="身体部位示意图">' +
+      '<svg class="bmwrap__lines" viewBox="0 0 100 100" preserveAspectRatio="none">' + lines + '</svg>' +
+      '<div class="bmwrap__cards">' + cards + '</div>' +
       '</div>' +
+      '<p class="dim bmwrap__info">' + U.esc(info) + '</p>' +
       '</div>' +
       '<div class="fit-card__foot">' +
-      '<span class="dim">' + U.esc(info) + '</span>' +
       '<button class="btn btn--sm" type="button" data-act="add-body">' + icon('plus') + '记录一次</button>' +
-      '<button class="btn btn--primary" type="button" data-act="start-workout">开始训练</button>' +
       '</div></div>';
   }
 
-  /** 从身体数据页直接开练：确认后切到今日训练、开始计时、开始播报 */
+  /** 从身体数据页开练：休息日引导去编辑计划，否则确认后计时 + 播报 */
   function startWorkoutFromBody() {
-    var w = workout();
-    if (w.rest) { DM.ui.toast('今天是休息日'); return; }
-    if (!w.exercises || !w.exercises.length) { DM.ui.toast('今天没有动作'); return; }
+    var w = DM.logic.todayWorkout(fitness(), new Date());
+    var hasEx = w.exercises && w.exercises.length;
+    var rest = w.rest || !hasEx;
 
     DM.ui.confirm({
       title: '开始训练',
-      text: '今天练「' + (w.label || '训练') + '」，共 ' + w.exercises.length +
+      text: rest
+        ? '今天是休息日，没有安排动作。要打开训练计划加一组吗？'
+        : '今天练「' + (w.label || '训练') + '」，共 ' + w.exercises.length +
         ' 个动作。开始后自动计时并语音播报。',
-      okText: '开始'
+      okText: rest ? '去编辑计划' : '开始'
     }).then(function (ok) {
       if (!ok) return;
+      if (rest) { openPlanEditor(); return; }
+
       tab = 'today';
       startTimer();
       render();
@@ -710,7 +695,8 @@
   function render() {
     if (!host) return;
     if (tab === 'plan') tab = 'today';   // 训练计划 tab 已移除
-    host.innerHTML = tplHead() + tplTabs() + '<div class="fit-body">' + renderTab() + '</div>';
+    host.innerHTML = tplHead() + tplTabs() + '<div class="fit-body">' + renderTab() + '</div>' +
+      '<button class="fab-start" type="button" data-act="start-workout">开始训练</button>';
   }
 
   /* ---------------- 语音播报 ---------------- */
@@ -727,7 +713,7 @@
 
     if (speaking) { stopSpeak(); DM.ui.toast('播报停了'); return; }
 
-    var w = workout();
+    var w = DM.logic.todayWorkout(fitness(), new Date());
     if (w.rest) { DM.ui.toast('今天是休息日'); return; }
 
     var exs = w.exercises || [];
