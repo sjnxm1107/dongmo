@@ -56,7 +56,7 @@
 
     return '<div class="hrow' + (done ? ' is-done' : '') + '" data-id="' + U.esc(p.id) + '" title="点一下打勾">' +
       star +
-      '<span class="hrow__text">' + U.esc(p.text) + '</span>' +
+      '<span class="hrow__text"><span class="strike">' + U.esc(p.text) + '</span></span>' +
       prog +
       (p.carriedFrom ? '<span class="plan__carried">← 昨天</span>' : '') +
       '</div>';
@@ -347,6 +347,8 @@
       if (list[i].id !== id) continue;
       var p = list[i];
 
+      var wasDone = DM.logic.planDone(p);
+
       if (p.target && p.target.total > 0) {
         var full = DM.logic.planBump(p);
         p.done = full;
@@ -357,9 +359,33 @@
       }
 
       DM.store.save('plans');
+
+      var nowDone = DM.logic.planDone(p);
+
+      // 刚好完成：先在原地划掉，再重绘
+      if (!wasDone && nowDone && host) {
+        var row = host.querySelector('.hrow[data-id="' + id + '"]');
+        if (row) {
+          row.classList.add('is-completing');
+          setTimeout(render, 460);
+          setTimeout(checkAllDone, 520);
+          return;
+        }
+      }
+
       render();
       return;
     }
+  }
+
+  /** 今天的事全做完了 → 撒一下 */
+  function checkAllDone() {
+    var list = todayAll();
+    if (!list.length) return;
+    for (var i = 0; i < list.length; i++) {
+      if (!DM.logic.planDone(list[i])) return;
+    }
+    DM.ui.celebrate();
   }
 
   function quickBody() {

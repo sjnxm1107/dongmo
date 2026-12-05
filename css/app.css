@@ -894,6 +894,8 @@ a { color: inherit; text-decoration: none; }
 }
 .hrow__check .i { width: 15px; height: 15px; }
 .hrow__text { flex: 1; min-width: 0; font-size: 14px; overflow-wrap: anywhere; }
+.hrow.is-done .hrow__text { color: var(--muted); }
+.hrow.is-completing .hrow__text { color: var(--muted); transition: color .3s .1s; }
 .hrow__star { flex: 0 0 auto; display: flex; align-items: center; color: var(--warn); }
 .hrow__star .i { width: 13px; height: 13px; }
 
@@ -1481,13 +1483,9 @@ a { color: inherit; text-decoration: none; }
   animation: pageIn .3s cubic-bezier(.22, .61, .36, 1) both;
 }
 
-/* 单条计划完成：一笔横向划过 */
-.plan.is-completing .plan__text {
-  position: relative;
-  color: var(--muted);
-  transition: color .3s .1s;
-}
-.plan.is-completing .plan__text::after {
+/* 一笔划过：只覆盖文字本身的宽度 */
+.strike { position: relative; display: inline-block; max-width: 100%; }
+.strike::after {
   content: '';
   position: absolute;
   left: 0;
@@ -1496,6 +1494,9 @@ a { color: inherit; text-decoration: none; }
   width: 0;
   background: currentColor;
   border-radius: 2px;
+  opacity: 0;
+}
+.is-completing .strike::after {
   animation: strikeThrough .42s cubic-bezier(.22, .61, .36, 1) forwards;
 }
 @keyframes strikeThrough {

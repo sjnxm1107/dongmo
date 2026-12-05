@@ -101,7 +101,7 @@
     var textHtml = editingId === p.id
       ? '<input class="plan__edit" maxlength="100" value="' + U.esc(p.text) + '">'
       : '<span class="plan__text" title="' +
-      (p.target ? '点一下进度 +1' : '点一下打勾') + '">' + U.esc(p.text) + '</span>';
+      (p.target ? '点一下进度 +1' : '点一下打勾') + '"><span class="strike">' + U.esc(p.text) + '</span></span>';
 
     return '<li class="' + cls + '" data-id="' + U.esc(p.id) + '">' +
       '<button class="plan__star" type="button" data-act="star" aria-label="标为重要">' + icon(star) + '</button>' +
@@ -234,35 +234,7 @@
   }
 
   function celebrate() {
-    var old = document.getElementById('dm-celebrate');
-    if (old) old.remove();
-
-    var wrap = document.createElement('div');
-    wrap.id = 'dm-celebrate';
-    wrap.className = 'celebrate';
-
-    var colors = ['#7A98B4', '#C9A227', '#D96C6C', '#6BA57C', '#8E7CC3', '#E0A76A'];
-    var bits = '';
-    for (var i = 0; i < 28; i++) {
-      bits += '<i class="celebrate__bit" style="' +
-        'left:' + Math.round(Math.random() * 100) + '%;' +
-        'background:' + colors[i % colors.length] + ';' +
-        'animation-delay:' + (Math.random() * 0.6).toFixed(2) + 's;' +
-        'animation-duration:' + (1.2 + Math.random() * 0.8).toFixed(2) + 's"></i>';
-    }
-
-    wrap.innerHTML = bits +
-      '<div class="celebrate__card">' +
-      '<div class="celebrate__title">今天的都做完了</div>' +
-      '<div class="celebrate__sub">辛苦了，去歇会儿</div>' +
-      '</div>';
-
-    document.body.appendChild(wrap);
-
-    setTimeout(function () {
-      wrap.classList.add('is-out');
-      setTimeout(function () { if (wrap.parentNode) wrap.remove(); }, 400);
-    }, 2400);
+    DM.ui.celebrate();
   }
 
   /** 进度减一：误加时回滚 */

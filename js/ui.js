@@ -348,6 +348,40 @@
       void el.offsetWidth;        // 强制重排，让同一个动画能重复播放
       el.classList.add('page-in');
     },
+
+    /** 今天的事全做完了：中央卡片 + 纸屑 */
+    celebrate: function () {
+      var old = document.getElementById('dm-celebrate');
+      if (old) old.remove();
+
+      var wrap = document.createElement('div');
+      wrap.id = 'dm-celebrate';
+      wrap.className = 'celebrate';
+
+      var colors = ['#7A98B4', '#C9A227', '#D96C6C', '#6BA57C', '#8E7CC3', '#E0A76A'];
+      var bits = '';
+      for (var i = 0; i < 28; i++) {
+        bits += '<i class="celebrate__bit" style="' +
+          'left:' + Math.round(Math.random() * 100) + '%;' +
+          'background:' + colors[i % colors.length] + ';' +
+          'animation-delay:' + (Math.random() * 0.6).toFixed(2) + 's;' +
+          'animation-duration:' + (1.2 + Math.random() * 0.8).toFixed(2) + 's"></i>';
+      }
+
+      wrap.innerHTML = bits +
+        '<div class="celebrate__card">' +
+        '<div class="celebrate__title">今天的都做完了</div>' +
+        '<div class="celebrate__sub">辛苦了，去歇会儿</div>' +
+        '</div>';
+
+      document.body.appendChild(wrap);
+
+      setTimeout(function () {
+        wrap.classList.add('is-out');
+        setTimeout(function () { if (wrap.parentNode) wrap.remove(); }, 400);
+      }, 2400);
+    },
+
     openDrawer: openDrawer,
     closeDrawer: closeDrawer,
     drawerOpen: drawerOpen,
