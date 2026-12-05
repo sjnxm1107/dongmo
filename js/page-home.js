@@ -52,8 +52,11 @@
     if (p.target && p.target.total > 0) {
       prog = '<span class="hrow__prog">' + p.target.cur + '/' + p.target.total + '</span>';
     }
+    var star = p.important ? '<span class="hrow__star">' + icon('star-fill') + '</span>' : '';
+
     return '<div class="hrow' + (done ? ' is-done' : '') + '" data-id="' + U.esc(p.id) + '" title="点一下打勾">' +
-      '<span class="hrow__text' + (p.important ? ' is-important' : '') + '">' + U.esc(p.text) + '</span>' +
+      star +
+      '<span class="hrow__text">' + U.esc(p.text) + '</span>' +
       prog +
       (p.carriedFrom ? '<span class="plan__carried">← 昨天</span>' : '') +
       '</div>';
@@ -293,10 +296,12 @@
 
   function tplIdeas() {
     var all = DM.store.get('ideas');
+    var doneN = all.filter(function (x) { return x.done; }).length;
     return '<section class="card">' +
       '<div class="card__head">' +
       '<button type="button" class="card__title" data-go="ideas">拾念</button>' +
-      '<span class="card__meta">' + all.length + ' 条</span>' +
+      '<span class="card__meta">' + all.length + ' 条' +
+      (doneN ? ' · ' + doneN + ' 已实现' : '') + '</span>' +
       '</div>' +
       '<div class="card__body">' +
       '<form id="quick-idea" class="quick quick--fill">' +

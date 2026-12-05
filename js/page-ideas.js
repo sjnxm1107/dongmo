@@ -34,11 +34,16 @@
     var editing = editingId === it.id;
     var body = editing
       ? '<input class="idea__edit" maxlength="500" value="' + U.esc(it.text) + '">'
-      : '<div class="idea__text">' + U.esc(it.text) + '</div>';
+      : '<span class="idea__text">' + U.esc(it.text) + '</span>';
 
-    return '<li class="idea' + (editing ? ' is-editing' : '') + '" data-id="' + U.esc(it.id) + '">' +
-      '<div class="idea__meta">' + fmtWhen(it.createdAt) + '</div>' +
+    return '<li class="idea' + (editing ? ' is-editing' : '') + (it.done ? ' is-done' : '') +
+      '" data-id="' + U.esc(it.id) + '">' +
+      '<div class="idea__row">' +
       body +
+      '<span class="idea__time">' + fmtWhen(it.createdAt) + '</span>' +
+      '</div>' +
+      '<button class="idea__done" type="button" data-act="done">' +
+      (it.done ? '已实现' : '未实现') + '</button>' +
       '<button class="idea__edit-btn" type="button" data-act="edit" aria-label="改文字" title="改文字">' +
       icon('pencil') + '</button>' +
       '<button class="idea__del" type="button" data-act="del" aria-label="删除">' + icon('x') + '</button>' +
@@ -68,14 +73,26 @@
     DM.store.get('ideas').unshift({
       id: U.uid('i'),
       text: t.slice(0, 500),
+      done: false,
       createdAt: U.nowIso()
     });
     DM.store.save('ideas');
     return true;
   }
 
-  function removeIdea(id) {
+  /** 切换「已实现」 */
+  function toggleIdeaDone(id) {
     var list = ideas();
+    for (var i = 0; i < list.length; i++) {
+      if (list[i].id !== id) continue;
+      list[i].done = !list[i].done;
+      DM.store.save('ideas');
+      render();
+      return;
+    }
+  }
+
+  function removeIdea(id) {    var list = ideas();
     var idx = -1;
     for (var i = 0; i < list.length; i++) if (list[i].id === id) { idx = i; break; }
     if (idx < 0) return;
@@ -121,6 +138,7 @@
       var actEl = e.target.closest('[data-act]');
       if (actEl && actEl.dataset.act === 'del') { removeIdea(id); return; }
       if (actEl && actEl.dataset.act === 'edit') { editingId = id; render(); return; }
+      if (actEl && actEl.dataset.act === 'done') { toggleIdeaDone(id); return; }
     });
 
     el.addEventListener('keydown', function (e) {

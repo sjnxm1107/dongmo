@@ -87,6 +87,7 @@
     if (!p.target || p.target.total <= 0) return '';
     var pct = Math.round(p.target.cur / p.target.total * 100);
     return '<span class="plan__prog">' +
+      '<button class="plan__minus" type="button" data-act="minus" aria-label="减一" title="减一">−</button>' +
       '<span class="plan__progtrack"><i style="width:' + pct + '%"></i></span>' +
       '<span class="plan__prognum">' + p.target.cur + '/' + p.target.total + '</span>' +
       '</span>';
@@ -206,8 +207,18 @@
     commitTimer = setTimeout(render, 300);
   }
 
-  function removePlan(id) {
-    var list = plans();
+  /** 进度减一：误加时回滚 */
+  function planMinus(id) {
+    var p = findPlan(id);
+    if (!p || !p.target || p.target.total <= 0) return;
+    DM.logic.planUnbump(p);
+    p.done = p.target.cur >= p.target.total;
+    p.doneAt = p.done ? (p.doneAt || U.nowIso()) : null;
+    DM.store.save('plans');
+    render();
+  }
+
+  function removePlan(id) {    var list = plans();
     var idx = -1;
     for (var i = 0; i < list.length; i++) if (list[i].id === id) { idx = i; break; }
     if (idx < 0) return;
@@ -356,6 +367,7 @@
           var act = actEl.dataset.act;
           if (act === 'star') { toggleStar(id); return; }
           if (act === 'toggle') { toggleDone(id, li); return; }
+          if (act === 'minus') { planMinus(id); return; }
           if (act === 'edit') { startEdit(id); return; }
           if (act === 'del') { removePlan(id); return; }
           return;

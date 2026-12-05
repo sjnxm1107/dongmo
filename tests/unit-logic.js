@@ -345,6 +345,23 @@ t('courseStatus：命中规则后 09:50 是 next，10:30 是 now', () => {
   eq(L.courseStatus(HUIWEN34, SETTINGS, new Date(2026, 11, 7, 10, 30)), 'now');
 });
 
+/* ---------- v1.4：体脂公式 ---------- */
+
+t('bodyFatOf：48kg / 173cm / 20 岁男 ≈ 7.6%', () => {
+  eq(L.bodyFatOf(48, 173, 20, 1), 7.6);
+});
+
+t('bodyFatOf：缺身高或体重返回 null', () => {
+  eq(L.bodyFatOf(48, null, 20, 1), null);
+  eq(L.bodyFatOf(null, 173, 20, 1), null);
+});
+
+t('bodyFatOf：同样身高体重，女性比男性高', () => {
+  const m = L.bodyFatOf(60, 175, 25, 1);
+  const f = L.bodyFatOf(60, 175, 25, 0);
+  ok(f > m, '女性应更高，男 ' + m + ' 女 ' + f);
+});
+
 /* ---------- 汇总 ---------- */
 console.log('');
 for (const f of fails) console.log('  FAIL  ' + f.name + '\n        ' + f.msg);

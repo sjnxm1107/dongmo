@@ -52,7 +52,10 @@
     return {
       termName: '2026-2027-1',
       termStart: '2026-08-24',
-      slotTimes: DEFAULT_SLOT_TIMES.slice()
+      slotTimes: DEFAULT_SLOT_TIMES.slice(),
+      height: 173,     // cm，算体脂用
+      age: 20,         // 岁
+      sex: 1           // 1 = 男，0 = 女
     };
   }
 
@@ -98,6 +101,13 @@
         .slice(0, 16);
       if (!out.slotTimes.length) out.slotTimes = DEFAULT_SLOT_TIMES.slice();
     }
+    if (raw.height != null && isFinite(Number(raw.height)) && Number(raw.height) >= 100 && Number(raw.height) <= 250) {
+      out.height = Math.round(Number(raw.height));
+    }
+    if (raw.age != null && isFinite(Number(raw.age)) && Number(raw.age) >= 5 && Number(raw.age) <= 100) {
+      out.age = Math.round(Number(raw.age));
+    }
+    if (raw.sex === 0 || raw.sex === 1) out.sex = raw.sex;
     return out;
   }
 
@@ -178,6 +188,7 @@
       name: name,
       sets: intIn(raw.sets, 1, 20, 3),
       reps: s(raw.reps, 12) || '10',
+      per: intIn(raw.per, 1, 30, 3),        // 做一次大概几秒，播报用
       note: s(raw.note, 30),
       done: !!raw.done,
       weight: raw.weight == null || raw.weight === '' ? null : (Number(raw.weight) || 0)
@@ -272,6 +283,7 @@
     return {
       id: s(raw.id) || U.uid('i'),
       text: text,
+      done: !!raw.done,
       createdAt: s(raw.createdAt) || U.nowIso()
     };
   }

@@ -231,6 +231,27 @@ t('结转：带进度的计划把进度一起带过去', () => {
   eq(moved.target, { cur: 3, total: 10 });
 });
 
+t('planUnbump：减一，减到 0 返回 true', () => {
+  const p = mk({ target: { cur: 1, total: 10 } });
+  eq(L.planUnbump(p), true);
+  eq(p.target.cur, 0);
+});
+
+t('planUnbump：已经是 0 时不再减', () => {
+  const p = mk({ target: { cur: 0, total: 10 } });
+  L.planUnbump(p);
+  eq(p.target.cur, 0);
+  eq(L.planUnbump(p), true);
+});
+
+t('planUnbump：减完再加回来', () => {
+  const p = mk({ target: { cur: 5, total: 10 } });
+  L.planUnbump(p);
+  eq(p.target.cur, 4);
+  L.planBump(p);
+  eq(p.target.cur, 5);
+});
+
 console.log('');
 for (const f of fails) console.log('  FAIL  ' + f.name + '\n        ' + f.msg);
 console.log('  通过 ' + pass + ' / 失败 ' + fails.length + ' / 共 ' + (pass + fails.length));

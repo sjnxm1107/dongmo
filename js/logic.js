@@ -156,6 +156,13 @@
     return p.target.cur >= p.target.total;
   }
 
+  /** 进度减一（误加回滚），减到 0 返回 true */
+  function planUnbump(p) {
+    if (!p || !p.target || p.target.total <= 0) return false;
+    p.target.cur = Math.max(0, p.target.cur - 1);
+    return p.target.cur === 0;
+  }
+
   function planProgress(list) {
     var total = (list || []).length;
     var done = 0;
@@ -273,8 +280,16 @@
     return s.filter(function (p) { return p.date >= from; });
   }
 
-  /** 取某个身体指标的时间序列：[{date, value}]，跳过没填这个指标的记录 */
-  function bodyMetric(body, key) {
+  /** 用 BMI 估体脂率：男 1.2×BMI + 0.23×年龄 - 16.2；女 1.2×BMI + 0.23×年龄 - 5.4 */
+  function bodyFatOf(weight, height, age, sex) {
+    if (!weight || !height) return null;
+    var bmi = Number(weight) / Math.pow(Number(height) / 100, 2);
+    var base = 1.2 * bmi + 0.23 * Number(age || 20);
+    var fat = sex === 0 ? base - 5.4 : base - 16.2;
+    return Math.round(Math.max(0, Math.min(60, fat)) * 10) / 10;
+  }
+
+  /** 取某个身体指标的时间序列：[{date, value}]，跳过没填这个指标的记录 */  function bodyMetric(body, key) {
     return bodySorted(body)
       .filter(function (p) { return p[key] != null; })
       .map(function (p) { return { date: p.date, value: p[key] }; });
@@ -450,6 +465,7 @@
     futurePlans: futurePlans,
     planDone: planDone,
     planBump: planBump,
+    planUnbump: planUnbump,
     planProgress: planProgress,
     rollover: rollover,
     dayPlan: dayPlan,
@@ -464,6 +480,7 @@
     bodyDelta: bodyDelta,
     bodySeries: bodySeries,
     bodyMetric: bodyMetric,
+    bodyFatOf: bodyFatOf,
     chartPath: chartPath,
     quoteOfDay: quoteOfDay,
     fmtLeft: fmtLeft,

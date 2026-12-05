@@ -73,7 +73,6 @@
   function tplTabs() {
     var items = [
       ['today', '今日训练'],
-      ['plan', '训练计划'],
       ['logs', '打卡记录'],
       ['body', '身体数据']
     ];
@@ -116,6 +115,8 @@
   }
 
   var tickHandle = null;
+  var speaking = false;
+  var speakTimer = null;
 
   function startTimerTick() {
     if (tickHandle) return;
@@ -191,7 +192,10 @@
       '<span class="dim">' + doneCount + ' / ' + d.exercises.length + '</span></div>' +
       '<div class="fit-card__body">' + rows + '</div>' +
       '<div class="fit-card__foot fit-card__foot--split">' +
-      '<div class="fit-timer-box">' + timerHtml + '</div>' +
+      '<div class="fit-timer-box">' + timerHtml +
+      '<button class="btn btn--sm" type="button" data-act="speak">' +
+      (speaking ? '停止播报' : '开始播报') + '</button>' +
+      '</div>' +
       '<button class="btn btn--primary" type="button" data-act="finish">完成今天的训练</button>' +
       '</div>' +
       '</div>';
@@ -367,7 +371,18 @@
     var key = m[0];
     var unit = m[2];
 
-    var series = DM.logic.bodyMetric(list, key);
+    var series;
+    if (key === 'bodyFat') {
+      // 体脂不手填，用体重 + 身高 + 年龄按 BMI 公式算
+      var st0 = settings();
+      series = DM.logic.bodyMetric(list, 'weight')
+        .map(function (p) {
+          return { date: p.date, value: DM.logic.bodyFatOf(p.value, st0.height, st0.age, st0.sex) };
+        })
+        .filter(function (p) { return p.value != null; });
+    } else {
+      series = DM.logic.bodyMetric(list, key);
+    }
     if (bodyRange) {
       var from = U.dateStr(U.addDays(new Date(), -(bodyRange - 1)));
       series = series.filter(function (p) { return p.date >= from; });
@@ -613,7 +628,67 @@
 
   function render() {
     if (!host) return;
+    if (tab === 'plan') tab = 'today';   // 训练计划 tab 已移除
     host.innerHTML = tplHead() + tplTabs() + '<div class="fit-body">' + renderTab() + '</div>';
+  }
+
+  /* ---------------- 语音播报 ---------------- */
+
+  function stopSpeak(quiet) {
+    if (speakTimer) { clearTimeout(speakTimer); speakTimer = null; }
+    if (window.speechSynthesis) window.speechSynthesis.cancel();
+    speaking = false;
+    if (!quiet) render();
+  }
+
+  function speakWorkout() {
+    if (!('speechSynthesis' in window)) { DM.ui.toast('这个浏览器不支持语音播报'); return; }
+
+    if (speaking) { stopSpeak(); DM.ui.toast('播报停了'); return; }
+
+    var w = workout();
+    if (w.rest) { DM.ui.toast('今天是休息日'); return; }
+
+    var exs = w.exercises || [];
+    if (!exs.length) { DM.ui.toast('今天没有动作'); return; }
+
+    var synth = window.speechSynthesis;
+    var steps = [];
+
+    exs.forEach(function (e) {
+      var per = Math.max(1, Number(e.per) || 3);
+      var sets = Math.max(1, Number(e.sets) || 3);
+      var reps = parseInt(e.reps, 10) || 10;
+      var total = sets * reps;
+
+      steps.push({ text: '目前的项目为' + e.name + '，五秒后开始', gap: 2400 });
+      for (var i = 5; i >= 1; i--) steps.push({ text: String(i), gap: 1000 });
+      steps.push({ text: '开始', gap: 900 });
+      for (var j = 1; j <= total; j++) steps.push({ text: String(j), gap: per * 1000 });
+      steps.push({ text: e.name + '完成', gap: 1400 });
+    });
+
+    steps.push({ text: '今天的训练结束', gap: 1200 });
+
+    speaking = true;
+    render();
+
+    function run(i) {
+      if (!speaking || i >= steps.length) {
+        speaking = false;
+        speakTimer = null;
+        if (host) render();
+        return;
+      }
+      var st = steps[i];
+      var u = new SpeechSynthesisUtterance(st.text);
+      u.lang = 'zh-CN';
+      u.rate = 1.15;
+      try { synth.speak(u); } catch (err) { /* 播报失败不影响节奏 */ }
+      speakTimer = setTimeout(function () { run(i + 1); }, st.gap);
+    }
+
+    run(0);
   }
 
   /* ---------------- 生命周期 ---------------- */
@@ -652,6 +727,7 @@
         return;
       }
       if (act === 'finish') { finishWorkout(); return; }
+      if (act === 'speak') { speakWorkout(); return; }
       if (act === 'start-timer') { startTimer(); render(); startTimerTick(); return; }
       if (act === 'stop-timer') { clearTimer(); render(); return; }
       if (act === 'use-demo') { useDemo(); return; }
@@ -680,7 +756,7 @@
   DM.page.fitness = {
     mount: mount,
     render: render,
-    unmount: function () { host = null; stopTimerTick(); },
+    unmount: function () { host = null; stopTimerTick(); stopSpeak(true); },
     // 给测试用
     _setTab: function (t) { tab = t; },
     _tab: function () { return tab; },
