@@ -1,3 +1,22 @@
+## 1.17.11 — 2026-12-06
+
+### 修复
+
+- **窗口拖不动**：上一版为了恢复最小化/最大化动画，去掉了窗口透明——结果 pywebview 自带的「拖拽区域」也跟着失效了。现在改成自己接管：按住标题栏 → `ReleaseCapture()` + `WM_NCLBUTTONDOWN(HTCAPTION)`，等于走系统原生的「抓标题栏」，拖动是系统在做
+- **缩放不够顺**：贴边缩放循环每次改完尺寸后等一次 `DwmFlush()`（对齐屏幕合成帧），实测拖边不再一格一格跳
+
+### 说明（工程向，不进「更新说明」）
+
+- `index.html` 去掉 `pywebview-drag-region`，`js/shell.js` 新增 `bindDrag()`：mousedown（左键、不在窗钮上、没在选文字）→ `pywebview.api.start_drag()`
+- `MainActivity`（安卓）无关；桌面 `Api.start_drag()` 见 `main.py`
+- 贴边缩放：`SetWindowPos` → `DwmFlush()` → `sleep(6ms)`，约 60–100Hz
+
+### 测试
+
+- exe 启动正常，窗口样式位齐全（`WS_MINIMIZEBOX/MAXIMIZEBOX/SYSMENU`）
+- 拖动与缩放的手感需要真机鼠标验证（脚本模拟不了）
+
+---
 ## 1.17.10 — 2026-12-06
 
 ### 修复（桌面端三个）

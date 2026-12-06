@@ -49,6 +49,18 @@
     document.body.appendChild(grip);
   }
 
+  /** 拖标题栏移动窗口：交给 Windows 自己的「抓标题栏」，平滑、能贴边吸附、双击最大化 */
+  function bindDrag() {
+    var chrome = document.getElementById('chrome');
+    if (!chrome) return;
+    chrome.addEventListener('mousedown', function (e) {
+      if (e.button !== 0) return;
+      if (e.target.closest('.wbtn')) return;      // 窗钮上不拖
+      var sel = String(document.getSelection ? document.getSelection() : '');
+      if (sel) return;                             // 正在选文字时不拖
+      call('start_drag');
+    });
+  }
   function bindButtons() {
     var btns = document.querySelectorAll('[data-win]');
     Array.prototype.forEach.call(btns, function (b) {
@@ -73,6 +85,8 @@
     if (ver) ver.textContent = 'v' + (DM.VERSION_TEXT || '1.0.0');
 
     bindButtons();
+    bindDrag();
+
     buildResizeZones();
 
     // 页面里的链接别把窗口带走
