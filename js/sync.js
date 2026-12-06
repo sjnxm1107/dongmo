@@ -46,7 +46,10 @@
   function lanEndpoint() {
     var c = cfg();
     if (c.lanUrl) return String(c.lanUrl).replace(/\/+$/, '') + '/api/data';
+    var host = String((root.location && root.location.hostname) || '');
     if (root.location && /^https?:$/.test(root.location.protocol)) {
+      // 电脑端页面是 exe 自己托管的（127.0.0.1:8712），同步服务在 8899
+      if (host === '127.0.0.1' || host === 'localhost') return 'http://localhost:8899/api/data';
       return root.location.origin + '/api/data';
     }
     // 手机 App 里必须手填电脑的地址——填了 localhost 只会连到手机自己
@@ -125,6 +128,23 @@
     });
   }
 
+  /** 数一下一份数据里一共有多少条记录（课程/计划/身体/拾念/考试/打卡） */
+  function totalOf(data) {
+    if (!data || typeof data !== 'object') return 0;
+    var n = 0;
+    ['courses', 'plans', 'body', 'ideas', 'exams'].forEach(function (k) {
+      if (Object.prototype.toString.call(data[k]) === '[object Array]') n += data[k].length;
+    });
+    var f = data.fitness || {};
+    if (Object.prototype.toString.call(f.logs) === '[object Array]') n += f.logs.length;
+    return n;
+  }
+
+  function localTotal() {
+    var data = {};
+    SECTIONS.forEach(function (k) { data[k] = DM.store.get(k); });
+    return totalOf(data);
+  }
   /** 失败时把「连不上哪个地址、可能是什么原因」说清楚，别只丢一句 Failed to fetch */
   function failText(e) {
     var host = endpointLabel();
@@ -247,6 +267,14 @@
     }).then(function (remote) {
       if (!remote) return false;
 
+      // 云端比本机还少（常见于另一台刚装、只有初始数据），别拿它覆盖本机；
+      // 直接把两边合并后推上去，让云端补齐。
+      var mine = localTotal();
+      if (mine > 0 && totalOf(remote.data) < mine) {
+        if (manual) DM.ui.toast('云端比本机少，已合并后推上去');
+        return autoMerge(remote);
+      }
+
       var c = cfg();
       var remoteAt = String(remote.savedAt || remote.updatedAt || '');
       var lastSaved = String(c.lastSaved || '');
@@ -298,6 +326,17 @@
 
   /* ---------------- 启动 ---------------- */
 
+  /**
+   * 打开软件时自动接上：桌面版默认走「本机 8899」，配过就别动用户的设置。
+   */
+  function autoStart() {
+    var c = cfg();
+    if (!c.mode && DM.shell && DM.shell.isDesktop && DM.shell.isDesktop()) {
+      configure({ mode: 'lan', on: true });
+    }
+    if (ready()) start();
+  }
+
   function start() {
     if (!ready()) return;
     pull(false);
@@ -321,6 +360,7 @@
     push: push,
     pull: pull,
     start: start,
+    autoStart: autoStart,
     _cfg: cfg,
     _markDirty: function () { dirtyAt = U.nowIso(); }
   };

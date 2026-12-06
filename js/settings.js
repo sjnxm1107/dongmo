@@ -7,7 +7,7 @@
   var U = DM.util;
   var icon = function (n) { return DM.ui.icon(n); };
 
-  var VERSION = '1.17.6';
+  var VERSION = '1.17.8';
 
   function settings() { return DM.store.get('settings'); }
 
@@ -358,6 +358,7 @@
       '<input class="input" id="s-lan-url" maxlength="120" autocomplete="off" ' +
       'value="' + U.esc(syncCfg().lanUrl || '') + '" ' +
       'placeholder="留空＝用当前地址；电脑上打开时默认 localhost:8899"></div>' +
+      '<p class="modal__text dim" id="lan-hint" style="margin:-4px 0 8px">手机要填的地址：查一下…</p>' +
       '<div class="updrow" style="margin-bottom:12px">' +
       '<button class="btn btn--sm" type="button" data-act="sync-use-lan">用局域网同步</button>' +
       '</div>' +
@@ -391,6 +392,23 @@
       body: body,
       footer: '<button class="btn btn--primary" type="button" data-act="save">保存</button>'
     });
+
+    // 问一下本机的同步服务：手机该填哪个地址
+    (function () {
+      var hint = box.querySelector('#lan-hint');
+      if (!hint || !DM.sync) return;
+      var base = String(DM.sync.endpoint() || '').replace(/\/api\/data$/, '');
+      if (!base) { hint.textContent = '手机要填的地址：先在电脑上打开本软件（它会自带同步服务）'; return; }
+      fetch(base + '/api/ping', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
+        var ips = (j && j.ips) || [];
+        var port = (j && j.port) || 8899;
+        hint.textContent = ips.length
+          ? '手机要填这个：' + ips.map(function (ip) { return 'http://' + ip + ':' + port; }).join('  或  ')
+          : '手机要填：http://<电脑的局域网IP>:' + port;
+      }).catch(function () {
+        hint.textContent = '没连上本机的同步服务（端口 8899 可能被占用）';
+      });
+    })();
 
     box.addEventListener('click', function (e) {
       var actEl = e.target.closest('[data-act]');

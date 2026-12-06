@@ -249,7 +249,7 @@
 
     // 云同步：开了才跑，失败也不影响打开
     if (DM.sync) {
-      setTimeout(function () { DM.sync.start(); }, 120);
+      setTimeout(function () { (DM.sync.autoStart || DM.sync.start).call(DM.sync); }, 120);
     }
 
     // 免费站会塞一个「Powered by Netlify」角标，正好压住底栏，摘掉
