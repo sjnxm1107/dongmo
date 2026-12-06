@@ -190,8 +190,11 @@
     window.addEventListener('hashchange', function () { show(currentFromHash()); });
     document.addEventListener('keydown', onKey);
 
-    var btn = document.getElementById('btn-settings');
-    if (btn) btn.addEventListener('click', function () { if (DM.openSettings) DM.openSettings(); });
+    // 设置入口有两个：桌面端在左栏底部，手机端在顶栏右上角
+    ['btn-settings', 'btn-settings-top'].forEach(function (id) {
+      var btn = document.getElementById(id);
+      if (btn) btn.addEventListener('click', function () { if (DM.openSettings) DM.openSettings(); });
+    });
 
     // 右下角按钮挂在 body 上（不在 .page 里），点击转给当前页
     var fabRoot = document.getElementById('fab-root');
