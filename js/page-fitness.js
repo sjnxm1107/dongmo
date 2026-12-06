@@ -698,8 +698,13 @@
   function render() {
     if (!host) return;
     if (tab === 'plan') tab = 'today';   // 训练计划 tab 已移除
-    host.innerHTML = tplHead() + tplTabs() + '<div class="fit-body">' + renderTab() + '</div>' +
-      '<button class="fab-start" type="button" data-act="start-workout">开始训练</button>';
+    host.innerHTML = tplHead() + tplTabs() + '<div class="fit-body">' + renderTab() + '</div>';
+
+    // 「开始训练」只留在身体数据页（今日训练、打卡记录里不再重复出现），
+    // 并且挂在 body 的 #fab-root 里，位置才钉得住
+    DM.ui.fab(tab === 'body'
+      ? '<button class="fab-start" type="button" data-act="start-workout">开始训练</button>'
+      : '');
   }
 
   /* ---------------- 语音播报 ---------------- */
@@ -865,7 +870,11 @@
   DM.page.fitness = {
     mount: mount,
     render: render,
-    unmount: function () { host = null; stopTimerTick(); stopSpeak(true); },
+    unmount: function () { host = null; stopTimerTick(); stopSpeak(true); DM.ui.fab(''); },
+    /** 右下角「开始训练」（挂在 body 的 #fab-root 里，点击由 app.js 转过来） */
+    onFab: function (act) {
+      if (act === 'start-workout') startWorkoutFromBody();
+    },
     // 给首页和测试用
     _setTab: function (t) { tab = t; },
     _tab: function () { return tab; },

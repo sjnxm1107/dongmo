@@ -12,6 +12,7 @@
 
   var host = null;
   var viewWeek = null;
+  var viewDay = null;      // 手机端单日视图看的是星期几（1=周一）
 
   /** 周次选择器最多显示到第几周：至少 20，且要覆盖当前周和所有课程已经用到的周 */
   function weekLimit() {
@@ -158,6 +159,81 @@
 
     html += '</div></div>';
     return html;
+  }
+
+  /* ---------------- 手机端：单日视图 ---------------- */
+
+  function isNarrow() {
+    return !!(root.matchMedia && root.matchMedia('(max-width: 700px)').matches);
+  }
+
+  function ensureDay() {
+    if (viewDay == null) viewDay = DM.logic.dayIndex(new Date());
+    if (viewDay < 1 || viewDay > 7) viewDay = 1;
+  }
+
+  function coursesOnDay(w, day) {
+    return coursesOfWeek(w).filter(function (c) { return c.day === day; })
+      .sort(function (a, b) { return a.startSlot - b.startSlot; });
+  }
+
+  /** 一~日 七个标签，有课的那天下面点个小点 */
+  function tplDayTabs(w) {
+    var dates = U.weekDates(settings().termStart, w);
+    var today = new Date();
+    var isThisWeek = w === currentWeek();
+
+    var html = '<div class="daytabs">';
+    for (var d = 1; d <= 7; d++) {
+      var day = dates[d - 1];
+      var isToday = isThisWeek && U.isSameDay(day, today);
+      var has = coursesOnDay(w, d).length > 0;
+      html += '<button type="button" class="daytab' + (d === viewDay ? ' is-active' : '') +
+        (isToday ? ' is-today' : '') + '" data-day="' + d + '">' +
+        '<b>' + U.weekdayCN(day).replace('周', '') + '</b>' +
+        '<span>' + (day.getMonth() + 1) + '/' + day.getDate() + '</span>' +
+        (has ? '<i class="daytab__dot"></i>' : '') +
+        '</button>';
+    }
+    return html + '</div>';
+  }
+
+  function tplDayList(w, day) {
+    var st = settings();
+    var list = coursesOnDay(w, day);
+
+    if (!list.length) {
+      return '<div class="daylist"><div class="empty">这天没课。</div></div>';
+    }
+
+    var nowIds = {};
+    DM.logic.coursesAt(courses(), st, new Date()).forEach(function (c) { nowIds[c.id] = true; });
+
+    var html = '<div class="daylist">';
+    list.forEach(function (c) {
+      var sp = DM.logic.courseSpan(c, st);
+      var from = st.slotTimes[c.startSlot - 1] || '';
+      var to = '';
+      if (sp) { from = U.minToHHMM(sp.start); to = U.minToHHMM(sp.end); }
+
+      var meta = [c.teacher, c.location].filter(Boolean).join(' · ');
+      var slot = '第 ' + c.startSlot + (c.endSlot > c.startSlot ? '–' + c.endSlot : '') + ' 节' +
+        (to ? ' · ' + from + '–' + to : '');
+
+      html += '<button type="button" class="dcourse' + (nowIds[c.id] ? ' is-now' : '') +
+        '" data-id="' + U.esc(c.id) + '">' +
+        '<span class="dcourse__time">' + U.esc(from) + '</span>' +
+        '<i class="dcourse__dot"></i>' +
+        '<span class="dcourse__name">' + U.esc(c.name) + '</span>' +
+        (meta ? '<span class="dcourse__meta">' + U.esc(meta) + '</span>' : '') +
+        '<span class="dcourse__meta">' + U.esc(slot) + '</span>' +
+        '</button>';
+    });
+    return html + '</div>';
+  }
+
+  function tplDayView(w) {
+    return '<div class="dayview">' + tplDayTabs(w) + tplDayList(w, viewDay) + '</div>';
   }
 
   /** 顶部「当前课程」横幅，与首页课程卡共用同一份文案 */
@@ -372,11 +448,14 @@
   function render() {
     if (!host) return;
     ensureWeek();
+    var narrow = isNarrow();
+    if (narrow) ensureDay();
+
     var empty = courses().length === 0;
     host.innerHTML = tplHead() + tplBanner() + tplWeekbar(viewWeek) +
       (empty
         ? '<div class="empty">还没有课。点右上角「新建课程」加一节。</div>'
-        : tplGrid(viewWeek));
+        : (narrow ? tplDayView(viewWeek) : tplGrid(viewWeek)));
   }
 
   function mount(el) {
@@ -396,7 +475,11 @@
         if (a === 'next') { viewWeek = U.clamp(viewWeek + 1, 1, 30); render(); return; }
         if (a === 'today') { viewWeek = currentWeek(); render(); return; }
       }
-      var cblk = e.target.closest('.course');
+      // 手机端：点日期标签换一天
+      var dayTab = e.target.closest('[data-day]');
+      if (dayTab) { viewDay = +dayTab.dataset.day; render(); return; }
+
+      var cblk = e.target.closest('.course, .dcourse');
       if (cblk) {
         for (var i = 0; i < courses().length; i++) {
           if (courses()[i].id === cblk.dataset.id) { openDetail(courses()[i]); return; }
@@ -411,6 +494,8 @@
     unmount: function () { host = null; },
     // 给测试用
     _setWeek: function (w) { viewWeek = U.clamp(+w || 1, 1, 30); },
-    _getWeek: function () { return viewWeek; }
+    _setDay: function (d) { viewDay = U.clamp(+d || 1, 1, 7); },
+    _getWeek: function () { return viewWeek; },
+    _getDay: function () { return viewDay; }
   };
 })(window);

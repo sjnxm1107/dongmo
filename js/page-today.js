@@ -93,7 +93,7 @@
       '</span>';
   }
 
-  function tplRow(p) {
+  function tplRow(p, showDay) {
     var done = DM.logic.planDone(p);
     var cls = 'plan' + (done ? ' is-done' : '') + (p.important ? ' is-important' : '');
     var star = p.important ? 'star-fill' : 'star';
@@ -103,12 +103,20 @@
       : '<span class="plan__text" title="' +
       (p.target ? '点一下进度 +1' : '点一下打勾') + '"><span class="strike">' + U.esc(p.text) + '</span></span>';
 
+    // 已完成里可能混着前几天的，标一下是哪天的，别看成今天的
+    var dayTag = '';
+    if (showDay && p.date && p.date !== U.todayStr()) {
+      var d = U.parseDate(p.date);
+      if (d) dayTag = '<span class="plan__due">' + (d.getMonth() + 1) + '/' + d.getDate() + '</span>';
+    }
+
     return '<li class="' + cls + '" data-id="' + U.esc(p.id) + '">' +
       '<button class="plan__star" type="button" data-act="star" aria-label="标为重要">' + icon(star) + '</button>' +
       (p.time ? '<span class="plan__time">' + U.esc(p.time) + '</span>' : '') +
       textHtml +
       progHtml(p) +
       (p.carriedFrom ? '<span class="plan__carried">← 昨天</span>' : '') +
+      dayTag +
       (p.dueNote ? '<span class="plan__due">' + U.esc(p.dueNote) + '</span>' : '') +
       '<button class="plan__edit-btn" type="button" data-act="edit" aria-label="改文字" title="改文字">' +
       icon('pencil') + '</button>' +
@@ -120,10 +128,34 @@
     var d = U.parseDate(dayStr);
     var label = d ? (d.getMonth() + 1) + '/' + d.getDate() : dayStr;
     return '<div class="plans__sep">' + label + '</div>' +
-      '<ul class="plans">' + items.map(tplRow).join('') + '</ul>';
+      '<ul class="plans">' + items.map(function (p) { return tplRow(p); }).join('') + '</ul>';
   }
 
   /* ---------------- 渲染 ---------------- */
+
+  var DONE_SHOW = 5;   // 列表里最多露几条已完成，其余收进「已完成」里
+
+  function tplDoneEntry(total) {
+    return '<button class="done-entry" type="button" data-act="done-list">已完成 ' +
+      total + ' 条 ›</button>';
+  }
+
+  /**
+   * 已完成是全局的，不按 tab 当天切：
+   * 「今天」看今天和以前的（未来的单子在各自日期组里），「长期」只看长期的。
+   * 这样昨天做完的几件事也能露在最近几条里。
+   */
+  function donePool() {
+    var today = U.todayStr();
+    return plans().filter(function (p) {
+      if (tab === 'long') return p.date === null;
+      return p.date !== null && p.date <= today;
+    });
+  }
+
+  function doneSource() {
+    return DM.logic.recentDone(donePool(), DONE_SHOW);
+  }
 
   function render() {
     if (!host) return;
@@ -133,22 +165,34 @@
 
     if (tab === 'long') {
       var lg = longList();
-      html += lg.length
-        ? '<ul class="plans">' + lg.map(tplRow).join('') + '</ul>'
-        : '<div class="empty">还没有长期计划。<br>点下面的「定制」加一个没有日期的目标。</div>';
+      var lgInfo = doneSource();
+      var lgOpen = lg.filter(function (p) { return !DM.logic.planDone(p); });
+      if (!lg.length) {
+        html += '<div class="empty">还没有长期计划。<br>点下面的「添加」加一个没有日期的目标。</div>';
+      } else {
+        if (lgOpen.length) html += '<ul class="plans">' + lgOpen.map(function (p) { return tplRow(p); }).join('') + '</ul>';
+        if (lgInfo.shown.length) {
+          html += '<div class="plans__sep">已完成</div>' +
+            '<ul class="plans plans--done">' +
+            lgInfo.shown.map(function (p) { return tplRow(p); }).join('') + '</ul>';
+        }
+        if (lgInfo.total) html += tplDoneEntry(lgInfo.total);
+      }
     } else {
       var list = todayList();
-      var open = [], done = [];
-      list.forEach(function (p) { (DM.logic.planDone(p) ? done : open).push(p); });
+      var info = doneSource();
+      var open = list.filter(function (p) { return !DM.logic.planDone(p); });
 
       if (!list.length) {
         html += '<div class="empty">今天还没安排。想到一件就加一件。</div>';
       } else {
-        if (open.length) html += '<ul class="plans">' + open.map(tplRow).join('') + '</ul>';
-        if (done.length) {
-          html += '<div class="plans__sep">已完成 ' + done.length + '</div>' +
-            '<ul class="plans plans--done">' + done.map(tplRow).join('') + '</ul>';
+        if (open.length) html += '<ul class="plans">' + open.map(function (p) { return tplRow(p); }).join('') + '</ul>';
+        if (info.shown.length) {
+          html += '<div class="plans__sep">已完成</div>' +
+            '<ul class="plans plans--done">' +
+            info.shown.map(function (p) { return tplRow(p, true); }).join('') + '</ul>';
         }
+        if (info.total) html += tplDoneEntry(info.total);
         if (!open.length) html += '<div class="plans__all-done">收工。</div>';
       }
 
@@ -167,10 +211,12 @@
     html += '<form class="add" id="add-form">' +
       '<input class="add__input" id="add-input" maxlength="100" autocomplete="off" ' +
       'placeholder="+ 加一件' + (tab === 'long' ? '长期的事' : '今天的事') + '，回车确认">' +
-      '</form>' +
-      '<button class="fab-custom" type="button" data-act="custom">定制</button>';
+      '</form>';
 
     host.innerHTML = html;
+
+    // 右下角按钮挂在 body 下：放在 .page 里会被切页动画的 transform 困住，跟着内容高度乱跑
+    DM.ui.fab('<button class="fab-custom" type="button" data-act="add">添加</button>');
 
     if (editingId) {
       var inp = host.querySelector('.plan__edit');
@@ -309,7 +355,65 @@
     return true;
   }
 
-  /* ---------------- 定制弹层 ---------------- */
+  /* ---------------- 已完成 ----------------
+   * 列表里只露最近几条，剩下的收在这里：能看历史、能恢复成没做完、能删。
+   */
+
+  function openDoneList() {
+    var all = DM.logic.recentDone(donePool(), 9999).all;
+    if (!all.length) { DM.ui.toast('还没有做完的事'); return; }
+
+    var today = U.todayStr();
+    var rows = all.map(function (p) {
+      var doneDay = p.doneAt ? p.doneAt.slice(5, 10).replace('-', '/') : '';
+      var where = p.date === null ? '长期' : (p.date === today ? '今天' : p.date.slice(5).replace('-', '/'));
+      // 完成日和计划所属日是同一天就只说一次
+      if (where === doneDay) where = '';
+      var meta = [doneDay ? doneDay + ' 做完' : '', where].filter(Boolean).join(' · ');
+      return '<div class="donerow" data-id="' + U.esc(p.id) + '">' +
+        '<span class="donerow__text">' + U.esc(p.text) + '</span>' +
+        '<span class="donerow__meta">' + U.esc(meta) + '</span>' +
+        '<span class="donerow__hint">点一下恢复</span>' +
+        '<button class="icon-btn" type="button" data-act="del-done" aria-label="删除">' +
+        icon('trash') + '</button>' +
+        '</div>';
+    }).join('');
+
+    var box = DM.ui.openModal({
+      title: '已完成 ' + all.length + ' 条',
+      body: '<p class="dim" style="margin:0 0 6px;font-size:12.5px">' +
+        '点一条可以恢复成没做完；右边的 × 删掉它。</p>' +
+        '<div class="donelist">' + rows + '</div>',
+      footer: '<button class="btn btn--ghost" type="button" data-act="close">关闭</button>'
+    });
+
+    box.addEventListener('click', function (e) {
+      if (e.target.closest('[data-act="close"]')) { DM.ui.closeModal(); return; }
+      var row = e.target.closest('.donerow');
+      if (!row) return;
+      if (e.target.closest('[data-act="del-done"]')) { DM.ui.closeModal(); removePlan(row.dataset.id); return; }
+      restorePlan(row.dataset.id);
+    });
+  }
+
+  /** 完成 → 未完成 */
+  function restorePlan(id) {
+    var p = findPlan(id);
+    if (!p) return;
+    if (p.target && p.target.total > 0) {
+      p.target.cur = Math.max(0, p.target.total - 1);   // 进度型的退一步才算没做完
+      p.done = false;
+    } else {
+      p.done = false;
+    }
+    p.doneAt = null;
+    DM.store.save('plans');
+    DM.ui.closeModal();
+    render();
+    DM.ui.toast('已恢复');
+  }
+
+  /* ---------------- 添加弹层 ---------------- */
 
   /** 加一条计划；传 editPlan 时是编辑（内容、日期、时间、进度都能改） */
   function openCustom(editPlan) {
@@ -350,7 +454,7 @@
       (isEdit ? '保存' : '加上') + '</button>';
 
     var box = DM.ui.openModal({
-      title: isEdit ? '改这条计划' : '加一条计划',
+      title: isEdit ? '改这条计划' : '添加计划',
       body: body,
       footer: foot
     });
@@ -439,12 +543,12 @@
           return;
         }
 
-        // 点文字 = 打勾（有进度的 +1）
-        if (e.target.classList.contains('plan__text')) { toggleDone(id, li); }
+        // 点文字 = 打勾（有进度的 +1）。文字外面包着 .strike，点到里面的字也要认
+        if (e.target.closest('.plan__text')) { toggleDone(id, li); }
         return;
       }
 
-      if (e.target.closest('[data-act="custom"]')) { openCustom(); return; }
+      if (e.target.closest('[data-act="done-list"]')) { openDoneList(); return; }
     });
 
     host.addEventListener('keydown', function (e) {
@@ -488,7 +592,11 @@
   DM.page.today = {
     mount: mount,
     render: render,
-    unmount: function () { host = null; editingId = null; },
+    unmount: function () { host = null; editingId = null; DM.ui.fab(''); },
+    /** 右下角「添加」按钮（挂在 body 的 #fab-root 里，点击由 app.js 转过来） */
+    onFab: function (act) {
+      if (act === 'add') openCustom();
+    },
     onEsc: function () {
       if (editingId) { editingId = null; render(); return true; }
 

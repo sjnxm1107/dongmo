@@ -7,85 +7,189 @@
   var U = DM.util;
   var icon = function (n) { return DM.ui.icon(n); };
 
-  var VERSION = '1.11.1';
+  var VERSION = '1.17.0';
 
   function settings() { return DM.store.get('settings'); }
 
-  /* ---------------- 导出 ---------------- */
+  /* ---------------- 导出数据包 ---------------- */
 
-  function doExport() {
+  function isPhone() {
+    return !!(window.matchMedia && window.matchMedia('(max-width: 700px)').matches);
+  }
+
+  /** 生成数据包（带来源信息，方便对面认） */
+  function buildPackage() {
     var obj = DM.store.exportObject();
-    var json = JSON.stringify(obj, null, 2);
-    var blob = new Blob([json], { type: 'application/json' });
+    obj.kind = 'dongmo-package';
+    obj.device = isPhone() ? '手机' : '电脑';
+    return obj;
+  }
+
+  function packageName() {
+    var d = new Date();
+    var hh = ('0' + d.getHours()).slice(-2);
+    var mm = ('0' + d.getMinutes()).slice(-2);
+    return '冬墨数据-' + U.todayStr() + '-' + hh + mm + '.json';
+  }
+
+  function downloadBlob(text, name) {
+    var blob = new Blob([text], { type: 'application/json' });
     var url = URL.createObjectURL(blob);
     var a = document.createElement('a');
     a.href = url;
-    a.download = '冬墨备份-' + U.todayStr() + '.json';
+    a.download = name;
     document.body.appendChild(a);
     a.click();
     setTimeout(function () {
       URL.revokeObjectURL(url);
       if (a.parentNode) a.parentNode.removeChild(a);
     }, 1200);
-    DM.store.markExported();
-    DM.ui.toast('备份已导出');
   }
 
-  /* ---------------- 导入 ---------------- */
+  /**
+   * 导出数据包：手机上优先弹系统分享（直接发微信/文件传输助手），
+   * 不支持分享就退回下载。
+   */
+  function doExport() {
+    var json = JSON.stringify(buildPackage(), null, 2);
+    var name = packageName();
 
-  function doImport(file) {
+    function done(msg) {
+      DM.store.markExported();
+      DM.ui.toast(msg || '数据包已导出');
+    }
+
+    var file = null;
+    try { file = new File([json], name, { type: 'application/json' }); } catch (e) { file = null; }
+
+    if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
+      navigator.share({ files: [file], title: '冬墨数据', text: '冬墨数据包' }).then(function () {
+        done('已发送');
+      }).catch(function (err) {
+        // 用户取消不算失败
+        if (err && err.name === 'AbortError') { done('已取消'); return; }
+        downloadBlob(json, name);
+        done('已存到下载目录');
+      });
+      return;
+    }
+
+    downloadBlob(json, name);
+    done('已存到下载目录');
+  }
+
+  /* ---------------- 导入数据包 ---------------- */
+
+  function readFileInto(file) {
     if (!file) return;
+    if (file.size > 4 * 1024 * 1024) { DM.ui.toast('这个文件太大了，不像是冬墨数据包'); return; }
     var reader = new FileReader();
     reader.onload = function () {
       var obj = null;
       try { obj = JSON.parse(String(reader.result)); } catch (e) { obj = null; }
-      applyImport(obj);
+      openImportPreview(obj);
     };
     reader.onerror = function () { DM.ui.toast('读取文件失败'); };
     reader.readAsText(file, 'utf-8');
   }
 
-  /** 校验 → 预览 → 确认 → 强制快照 → 覆盖 */
-  function applyImport(obj) {
+  /** 选完文件后的预览：看清楚是谁、什么时候、多少条，再决定怎么进 */
+  function openImportPreview(obj) {
     var err = DM.store.validateImport(obj);
     if (err) { DM.ui.toast(err); return; }
 
     var p = DM.store.importPreview(obj);
-    var text = '会用备份里的数据替换现在的全部内容。备份里：课程 ' + p.courses +
-      ' 门、计划 ' + p.plans + ' 条、打卡 ' + p.logs + ' 次、体重 ' + p.body + ' 条。';
+    var when = obj.exportedAt ? String(obj.exportedAt).slice(0, 16).replace('T', ' ') : '时间未知';
+    var from = obj.device ? ' · 来自' + obj.device : '';
 
-    DM.ui.confirm({
-      title: '导入备份',
-      text: text,
-      okText: '覆盖导入',
-      danger: true
-    }).then(function (ok) {
-      if (!ok) return;
-      try {
-        DM.store.forceSnapshot();     // 导入前先留一份
-        DM.store.applyAll(obj.data);
-        DM.ui.toast('导入完成，正在刷新');
-        setTimeout(function () { location.reload(); }, 500);
-      } catch (e) {
-        DM.ui.banner('导入失败：' + ((e && e.name) || e), { actionLabel: '导出当前数据', onAction: doExport });
-      }
+    var body = '<p class="modal__text">' +
+      '导出时间：' + U.esc(when) + U.esc(from) + '</p>' +
+      '<div class="impbox">' +
+      '课程 ' + p.courses + ' 门 · 计划 ' + p.plans + ' 条 · 打卡 ' + p.logs + ' 次<br>' +
+      '体重 ' + p.body + ' 条 · 拾念 ' + p.ideas + ' 条 · 考试 ' + p.exams + ' 场' +
+      '</div>' +
+      '<p class="modal__text dim" style="margin-top:10px">' +
+      '「只补没有的」：只把这边缺的加进来，这边多出来的、改过的都不动。<br>' +
+      '「整份替换」：用包里这份覆盖现在的全部内容（会先存一份快照）。</p>';
+
+    var foot = '<button class="btn btn--ghost" type="button" data-act="cancel">取消</button>' +
+      '<button class="btn" type="button" data-act="merge">只补没有的</button>' +
+      '<button class="btn btn--primary" type="button" data-act="replace">整份替换</button>';
+
+    var box = DM.ui.openModal({ title: '识别到数据包', body: body, footer: foot });
+
+    box.addEventListener('click', function (e) {
+      if (e.target.closest('[data-act="cancel"]')) { DM.ui.closeModal(); return; }
+      if (e.target.closest('[data-act="merge"]')) { doMerge(obj); return; }
+      if (e.target.closest('[data-act="replace"]')) { doReplace(obj); }
     });
   }
 
-  /** 导入面板：拖文件进来，或者直接粘贴备份内容 */
+  /** 导入之后：如果云同步开着，顺手把这份推上去再刷新 */
+  function afterImport(msg) {
+    DM.ui.toast(msg);
+    var go = function () { setTimeout(function () { location.reload(); }, 400); };
+    if (DM.sync && DM.sync.ready()) DM.sync.push(true).then(go, go);
+    else setTimeout(function () { location.reload(); }, 700);
+  }
+
+  function doReplace(obj) {
+    try {
+      DM.store.forceSnapshot();
+      DM.store.applyAll(obj.data);
+      DM.ui.closeModal();
+      afterImport('已整份替换，正在刷新');
+    } catch (e) {
+      DM.ui.banner('导入失败：' + ((e && e.name) || e), { actionLabel: '导出当前数据', onAction: doExport });
+    }
+  }
+
+  function doMerge(obj) {
+    try {
+      DM.store.forceSnapshot();
+      var a = DM.store.mergeData(obj.data);
+      var total = a.courses + a.plans + a.body + a.ideas + a.exams + a.logs + a.weekPlan;
+      DM.ui.closeModal();
+      if (!total) { DM.ui.toast('这边什么都不缺，没有要补的'); return; }
+      afterImport('补进来 ' + total + ' 条（课程 ' + a.courses + ' · 计划 ' + a.plans +
+        ' · 打卡 ' + a.logs + ' · 体重 ' + a.body + ' · 拾念 ' + a.ideas + ' · 考试 ' + a.exams + '）');
+    } catch (e) {
+      DM.ui.banner('导入失败：' + ((e && e.name) || e), { actionLabel: '导出当前数据', onAction: doExport });
+    }
+  }
+
+  /** 导入面板：选文件（手机可用的主路），拖文件、粘贴当兜底 */
   function openImportPanel() {
-    var body = '<p class="modal__text" style="margin-bottom:10px">' +
-      '把导出的备份文件拖进下面的框；或者用记事本打开备份，全选复制，粘到下面的输入框。</p>' +
-      '<div class="dropzone" id="drop">把文件拖到这里</div>' +
-      '<textarea class="textarea" id="paste" placeholder="或者把备份内容粘贴到这里（以 { 开头）" ' +
-      'style="min-height:130px;margin-top:10px;font-family:var(--mono);font-size:12.5px"></textarea>';
+    var body =
+      '<input type="file" id="imp-file" accept=".json,application/json,text/plain" style="position:absolute;left:-9999px">' +
+      '<p class="modal__text" style="margin-bottom:10px">' +
+      '选一个冬墨数据包（.json）。手机从微信或文件管理器里选，电脑也可以用文件对话框。</p>' +
+      '<div class="btnrow" style="margin-bottom:12px">' +
+      '<button class="btn btn--primary" type="button" data-act="pick">选择文件</button>' +
+      '</div>' +
+      '<div class="dropzone" id="drop">把文件拖到这里（电脑）</div>' +
+      '<details style="margin-top:14px">' +
+      '<summary class="dim" style="cursor:pointer;font-size:12.5px">或者直接粘贴文本</summary>' +
+      '<textarea class="textarea" id="paste" placeholder="把数据包内容粘贴到这里（以 { 开头）" ' +
+      'style="min-height:110px;margin-top:8px;font-family:var(--mono);font-size:12px"></textarea>' +
+      '<button class="btn btn--sm" type="button" data-act="go" style="margin-top:8px">用这段内容</button>' +
+      '</details>';
 
-    var foot = '<button class="btn btn--ghost" type="button" data-act="cancel">取消</button>' +
-      '<button class="btn btn--primary" type="button" data-act="go">导入这段内容</button>';
+    var box = DM.ui.openModal({
+      title: '导入数据包',
+      body: body,
+      footer: '<button class="btn btn--ghost" type="button" data-act="cancel">取消</button>'
+    });
 
-    var box = DM.ui.openModal({ title: '导入备份', body: body, footer: foot });
+    var fileEl = box.querySelector('#imp-file');
     var drop = box.querySelector('#drop');
-    var paste = box.querySelector('#paste');
+
+    fileEl.addEventListener('change', function () {
+      var f = fileEl.files && fileEl.files[0];
+      if (!f) return;
+      DM.ui.closeModal();
+      readFileInto(f);
+    });
 
     drop.addEventListener('dragover', function (e) {
       e.preventDefault();
@@ -98,22 +202,22 @@
       var f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
       if (!f) { DM.ui.toast('没读到文件'); return; }
       DM.ui.closeModal();
-      doImport(f);
+      readFileInto(f);
     });
 
     box.addEventListener('click', function (e) {
       if (e.target.closest('[data-act="cancel"]')) { DM.ui.closeModal(); return; }
+      if (e.target.closest('[data-act="pick"]')) { fileEl.click(); return; }
       if (!e.target.closest('[data-act="go"]')) return;
 
-      var txt = String(paste.value || '').trim();
-      if (!txt) { DM.ui.toast('先把备份内容粘进来'); return; }
+      var txt = String(box.querySelector('#paste').value || '').trim();
+      if (!txt) { DM.ui.toast('先把数据包内容粘进来'); return; }
       var obj = null;
       try { obj = JSON.parse(txt); } catch (err) { obj = null; }
       DM.ui.closeModal();
-      applyImport(obj);
+      openImportPreview(obj);
     });
   }
-
   /* ---------------- 快照恢复 ---------------- */
 
   function openSnapshots() {
@@ -182,6 +286,24 @@
     return days + ' 天前';
   }
 
+  function syncCfg() {
+    return (DM.sync && DM.sync._cfg) ? DM.sync._cfg() : {};
+  }
+
+  function syncStatus() {
+    return DM.sync ? DM.sync.statusText() : '这个版本没有云同步';
+  }
+
+  /** 把表单里的口令/开关写进同步配置（按钮和保存都用它） */
+  function readSyncForm(box) {
+    if (!DM.sync || !box) return;
+    var tEl = box.querySelector('#s-sync-token');
+    var lEl = box.querySelector('#s-lan-url');
+    DM.sync.configure({
+      token: tEl ? String(tEl.value || '').trim() : '',
+      lanUrl: lEl ? String(lEl.value || '').trim() : ''
+    });
+  }
   function openSettings() {
     var st = settings();
 
@@ -222,12 +344,47 @@
       '<p class="modal__text" style="margin-bottom:8px">' +
       '上次自动快照：' + lastSnapText() + '<br>上次导出：' + lastExportText() + '</p>' +
       '<div class="btnrow">' +
-      '<button class="btn" type="button" data-act="export">' + icon('download') + '导出备份</button>' +
-      '<button class="btn" type="button" data-act="import-pick">' + icon('upload') + '导入</button>' +
+      '<button class="btn" type="button" data-act="export">' + icon('download') + '导出数据包</button>' +
+      '<button class="btn" type="button" data-act="import-pick">' + icon('upload') + '导入数据包</button>' +
       '<button class="btn btn--ghost" type="button" data-act="snaps">快照</button>' +
       '</div>' +
       '</div>' +
-      '<p class="dim" style="font-size:12.5px">冬墨 v' + VERSION + ' · 数据只存在这台电脑的浏览器里</p>';
+      '<div class="field">' +
+      '<span class="field__label">同步</span>' +
+      '<p class="modal__text" style="margin-bottom:8px">' +
+      '两种任选一种：<b>局域网</b>（同一 WiFi，电脑上开一次服务，最快）；' +
+      '<b>云同步</b>（出门也能用，靠口令）。改完自动推，谁后改谁赢。</p>' +
+      '<div class="field"><label class="field__label" for="s-lan-url">局域网地址</label>' +
+      '<input class="input" id="s-lan-url" maxlength="120" autocomplete="off" ' +
+      'value="' + U.esc(syncCfg().lanUrl || '') + '" ' +
+      'placeholder="留空＝用当前地址；电脑上打开时默认 localhost:8899"></div>' +
+      '<div class="updrow" style="margin-bottom:12px">' +
+      '<button class="btn btn--sm" type="button" data-act="sync-use-lan">用局域网同步</button>' +
+      '</div>' +
+      '<div class="field"><label class="field__label" for="s-sync-token">云同步口令</label>' +
+      '<input class="input" id="s-sync-token" maxlength="64" autocomplete="off" ' +
+      'value="' + U.esc(syncCfg().token || '') + '" placeholder="自己定一串，两端都填它（至少 12 位）"></div>' +
+      '<div class="updrow" style="margin-bottom:12px">' +
+      '<button class="btn btn--sm" type="button" data-act="sync-use-cloud">用云同步</button>' +
+      '</div>' +
+      '<div class="updrow">' +
+      '<button class="btn btn--sm" type="button" data-act="sync-pull">拉取</button>' +
+      '<button class="btn btn--sm" type="button" data-act="sync-push">推送</button>' +
+      '<button class="btn btn--ghost" type="button" data-act="sync-off">关闭同步</button>' +
+      '<span class="dim" id="sync-status" style="font-size:12.5px">' + syncStatus() + '</span>' +
+      '</div>' +
+      '</div>' +
+      '<div class="field">' +
+      '<span class="field__label">版本</span>' +
+      '<p class="modal__text" style="margin-bottom:8px">冬墨 v' + VERSION +
+      '（' + (DM.update && DM.update.isHosted() ? '线上版' : '本地版') +
+      '）· 数据只存在这台电脑的浏览器里</p>' +
+      '<div class="updrow">' +
+      '<button class="btn btn--sm" type="button" data-act="check-update">检查更新</button>' +
+      '<span class="dim" id="upd-status" style="font-size:12.5px">' +
+      (DM.update ? DM.update.statusText() : '') + '</span>' +
+      '</div>' +
+      '</div>';
 
     var box = DM.ui.openModal({
       title: '设置',
@@ -240,9 +397,53 @@
       if (!actEl) return;
       var act = actEl.dataset.act;
 
+      if (act.indexOf('sync-') === 0) {
+        if (!DM.sync) { DM.ui.toast('这个版本没有同步'); return; }
+        var st = box.querySelector('#sync-status');
+        var setSt = function (s) { if (st) st.textContent = s; };
+
+        if (act === 'sync-use-lan' || act === 'sync-use-cloud') readSyncForm(box);
+
+        if (act === 'sync-use-lan') {
+          DM.sync.configure({ mode: 'lan', on: true });
+          setSt('局域网：连接中…');
+          DM.sync.pull(true).then(function () { setSt(DM.sync.statusText()); });
+          return;
+        }
+        if (act === 'sync-use-cloud') {
+          var tk = String(box.querySelector('#s-sync-token').value || '').trim();
+          if (tk.length < 12) { DM.ui.toast('云同步口令至少 12 位'); return; }
+          DM.sync.configure({ token: tk, mode: 'cloud', on: true });
+          setSt('云同步：连接中…');
+          DM.sync.pull(true).then(function () { setSt(DM.sync.statusText()); });
+          return;
+        }
+        if (act === 'sync-off') {
+          DM.sync.configure({ on: false });
+          setSt(DM.sync.statusText());
+          DM.ui.toast('同步已关闭');
+          return;
+        }
+        if (act === 'sync-pull' || act === 'sync-push') {
+          readSyncForm(box);
+          setSt('正在' + (act === 'sync-pull' ? '拉取' : '推送') + '…');
+          var p2 = act === 'sync-pull' ? DM.sync.pull(true) : DM.sync.push(false);
+          p2.then(function () { setSt(DM.sync.statusText()); });
+          return;
+        }
+      }
       if (act === 'export') { doExport(); return; }
       if (act === 'import-pick') { openImportPanel(); return; }
       if (act === 'snaps') { openSnapshots(); return; }
+      if (act === 'check-update') {
+        if (!DM.update) { DM.ui.toast('这个版本没有更新检查'); return; }
+        var statusEl = box.querySelector('#upd-status');
+        if (statusEl) statusEl.textContent = '正在检查…';
+        DM.update.check({ manual: true }).then(function () {
+          if (statusEl) statusEl.textContent = DM.update.statusText();
+        });
+        return;
+      }
 
       if (act !== 'save') return;
 
@@ -271,6 +472,7 @@
       var gap = parseInt(box.querySelector('#s-gap').value, 10);
       if (isFinite(gap) && gap >= 1 && gap <= 20) st.speakGap = gap;
 
+      readSyncForm(box);
       DM.store.save('settings');
       DM.ui.closeModal();
       DM.renderCurrent();

@@ -1,0 +1,291 @@
+/* 冬墨 · 云同步
+ *
+ * 存储：Netlify Function（/.netlify/functions/sync）+ Netlify Blobs，一份 JSON。
+ * 身份：一个自用口令，两端填同一个就能互相同步；服务端只存 sha256(口令)。
+ * 冲突：整份覆盖，谁后改谁赢；覆盖前会问一次。
+ */
+(function (root) {
+  'use strict';
+  var DM = root.DM = root.DM || {};
+  var U = DM.util;
+
+  var ENDPOINT = 'https://dongmo-app.netlify.app/.netlify/functions/sync';
+  var KEY = 'dongmo:sync';
+  var PUSH_DELAY = 2500;
+  var TIMEOUT = 15000;
+
+  var SECTIONS = ['settings', 'courses', 'plans', 'fitness', 'body', 'ideas', 'exams'];
+
+  var applying = false;     // 正在把云端数据写进本地，期间不要反推
+  var pushTimer = null;
+  var dirtyAt = '';         // 本地最后一次改动时间（用来和云端比新旧）
+
+  /* ---------------- 配置 ---------------- */
+
+  function cfg() {
+    try {
+      var raw = localStorage.getItem(KEY);
+      var o = raw ? JSON.parse(raw) : {};
+      return (o && typeof o === 'object') ? o : {};
+    } catch (e) { return {}; }
+  }
+
+  function saveCfg(o) {
+    try { localStorage.setItem(KEY, JSON.stringify(o)); } catch (e) { /* 忽略 */ }
+  }
+
+  function mode() { return cfg().mode === 'lan' ? 'lan' : 'cloud'; }
+
+  /** 局域网模式下的接口地址：优先用手填的，其次当前页面的同源地址，最后本机 8899 */
+  function lanEndpoint() {
+    var c = cfg();
+    if (c.lanUrl) return String(c.lanUrl).replace(/\/+$/, '') + '/api/data';
+    if (root.location && /^https?:$/.test(root.location.protocol)) {
+      return root.location.origin + '/api/data';
+    }
+    return 'http://localhost:8899/api/data';
+  }
+
+  function endpoint() { return mode() === 'lan' ? lanEndpoint() : ENDPOINT; }
+
+  function ready() {
+    var c = cfg();
+    if (!c.on) return false;
+    if (c.mode === 'lan') return !!lanEndpoint();
+    return !!(c.token && c.token.length >= 12);
+  }
+
+  function configure(opts) {
+    var c = cfg();
+    if (opts.token !== undefined) c.token = String(opts.token || '').trim();
+    if (opts.on !== undefined) c.on = !!opts.on;
+    if (opts.mode !== undefined) c.mode = opts.mode === 'lan' ? 'lan' : 'cloud';
+    if (opts.lanUrl !== undefined) c.lanUrl = String(opts.lanUrl || '').trim();
+    saveCfg(c);
+    return c;
+  }
+
+  function statusText() {
+    var c = cfg();
+    if (c.mode === 'lan') {
+      if (!c.on) return '局域网：关着';
+      return '局域网：' + (c.lastAt
+        ? '上次同步 ' + (U.fmtWhen ? U.fmtWhen(c.lastAt) : c.lastAt)
+        : '还没同步过');
+    }
+    if (!c.token) return '还没填口令';
+    if (!c.on) return '已关闭';
+    if (!c.lastAt) return '还没同步过';
+    return '上次同步 ' + (U.fmtWhen ? U.fmtWhen(c.lastAt) : c.lastAt);
+  }
+
+  /* ---------------- 网络 ---------------- */
+
+  function call(method, body) {
+    var c = cfg();
+    var opt = { method: method, headers: {}, cache: 'no-store' };
+    if (mode() === 'cloud' && c.token) opt.headers.Authorization = 'Bearer ' + c.token;
+    if (body) {
+      opt.headers['Content-Type'] = 'application/json';
+      opt.body = JSON.stringify(body);
+    }
+
+    var ctrl = root.AbortController ? new root.AbortController() : null;
+    if (ctrl) opt.signal = ctrl.signal;
+    var timer = setTimeout(function () { if (ctrl) ctrl.abort(); }, TIMEOUT);
+
+    return fetch(endpoint(), opt).then(function (res) {
+      clearTimeout(timer);
+      return res.text().then(function (t) {
+        var j = null;
+        try { j = JSON.parse(t); } catch (e) { j = null; }
+        return { status: res.status, json: j };
+      });
+    }, function (err) {
+      clearTimeout(timer);
+      throw err;
+    });
+  }
+
+  function snapshot() {
+    var data = {};
+    SECTIONS.forEach(function (k) { data[k] = DM.store.get(k); });
+    return { version: DM.VERSION_TEXT || '0', updatedAt: U.nowIso(), data: data };
+  }
+
+  /* ---------------- 推 / 拉 ---------------- */
+
+  function push(silent) {
+    if (!ready()) {
+      if (!silent) DM.ui.toast('先填口令并打开同步');
+      return Promise.resolve(false);
+    }
+    return call('PUT', snapshot()).then(function (res) {
+      if (res.status === 200 && res.json && res.json.ok) {
+        var c = cfg();
+        c.lastAt = U.nowIso();
+        c.lastSaved = res.json.savedAt || c.lastAt;
+        saveCfg(c);
+        if (!silent) DM.ui.toast('已推到云端');
+        return true;
+      }
+      throw new Error((res.json && res.json.error) || ('HTTP ' + res.status));
+    }).catch(function (e) {
+      if (!silent) DM.ui.toast('推送失败：' + ((e && e.message) || e));
+      return false;
+    });
+  }
+
+  function applyRemote(remote) {
+    var data = remote && remote.data;
+    if (!data || typeof data !== 'object') return false;
+
+    applying = true;
+    try {
+      DM.store.applyAll(data);
+    } catch (e) {
+      applying = false;
+      DM.ui.toast('云端数据读不出来：' + ((e && e.name) || e));
+      return false;
+    }
+    var c = cfg();
+    c.lastSaved = remote.savedAt || U.nowIso();
+    c.lastAt = U.nowIso();
+    saveCfg(c);
+    applying = false;
+    dirtyAt = '';
+
+    DM.ui.toast('已用云端数据覆盖，正在刷新');
+    setTimeout(function () { location.reload(); }, 700);
+    return true;
+  }
+
+  function askApply(remote) {
+    var when = remote.savedAt ? String(remote.savedAt).slice(5, 16).replace('T', ' ') : '';
+    return DM.ui.confirm({
+      title: '云端有更新的数据',
+      text: '云端的版本更新（' + when + '），这台也有改动。要用云端的覆盖这台吗？取消的话，把这台的推上去。',
+      okText: '用云端的'
+    }).then(function (ok) {
+      if (ok) applyRemote(remote);
+      else push(false);
+      return ok;
+    });
+  }
+
+  /**
+   * 两端都改过时的默认动作：把云端多出来的按 id 补进来（不覆盖本地），
+   * 然后整份推回去，让另一端也补齐。不弹窗。
+   */
+  function autoMerge(remote) {
+    var data = remote && remote.data;
+    if (!data) return false;
+    var added;
+    try {
+      added = DM.store.mergeData(data);
+    } catch (e) {
+      return false;
+    }
+    var total = added.courses + added.plans + added.body + added.ideas + added.exams + added.logs + added.weekPlan;
+    if (total) {
+      DM.ui.toast('已自动合并 ' + total + ' 条');
+    }
+    // 合并完把本机这份推回去，两端就一致了
+    return push(true).then(function () { return true; });
+  }
+
+  /** manual=true 时是用户点的按钮，会把"没有更新"也说出来 */
+  function pull(manual) {
+    if (!ready()) {
+      if (manual) DM.ui.toast('先填口令并打开同步');
+      return Promise.resolve(false);
+    }
+    return call('GET').then(function (res) {
+      if (res.status === 404) {
+        if (manual) DM.ui.toast('云端还没有数据，点「推到云端」先传一份');
+        return false;
+      }
+      if (res.status !== 200 || !res.json) {
+        throw new Error((res.json && res.json.error) || ('HTTP ' + res.status));
+      }
+      return res.json;
+    }).then(function (remote) {
+      if (!remote) return false;
+
+      var c = cfg();
+      var remoteAt = String(remote.savedAt || remote.updatedAt || '');
+      var lastSaved = String(c.lastSaved || '');
+      var localDirty = String(dirtyAt || '');
+
+      // 云端没有更新过（我们上次推的就是它）
+      if (remoteAt && remoteAt === lastSaved) {
+        if (manual) DM.ui.toast('已是最新');
+        // 本地还有没推上去的改动，顺手补推
+        if (localDirty && localDirty > lastSaved) push(true);
+        return false;
+      }
+
+      // 云端更新了
+      if (remoteAt > (localDirty || lastSaved)) {
+        if (!localDirty) return applyRemote(remote);     // 本地没改，直接吃
+        return autoMerge(remote);                         // 两边都改过：自动合并，不打扰
+      }
+
+      // 本地更新，推上去
+      if (localDirty) {
+        push(manual ? false : true);
+        return false;
+      }
+      if (manual) DM.ui.toast('已是最新');
+      return false;
+    }).catch(function (e) {
+      if (manual) DM.ui.toast('拉取失败：' + ((e && e.message) || e));
+      return false;
+    });
+  }
+
+  /* ---------------- 自动推 ---------------- */
+
+  function schedulePush() {
+    if (!ready() || applying) return;
+    dirtyAt = U.nowIso();
+    clearTimeout(pushTimer);
+    pushTimer = setTimeout(function () { push(true); }, PUSH_DELAY);
+  }
+
+  // 挂到 store.save 上：任何一次落地都排一次推送
+  var rawSave = DM.store.save;
+  DM.store.save = function (name) {
+    var out = rawSave(name);
+    try { schedulePush(); } catch (e) { /* 同步绝不能挡住保存 */ }
+    return out;
+  };
+
+  /* ---------------- 启动 ---------------- */
+
+  function start() {
+    if (!ready()) return;
+    pull(false);
+    // 隔一会儿再拉一次：手机切后台回来、或者别的设备刚推过
+    document.addEventListener('visibilitychange', function () {
+      if (!document.hidden && ready()) pull(false);
+    });
+    setInterval(function () {
+      if (!document.hidden && ready()) pull(false);
+    }, 120000);
+  }
+
+  DM.sync = {
+    ENDPOINT: ENDPOINT,
+    endpoint: endpoint,
+    mode: mode,
+    ready: ready,
+    configure: configure,
+    statusText: statusText,
+    push: push,
+    pull: pull,
+    start: start,
+    _cfg: cfg,
+    _markDirty: function () { dirtyAt = U.nowIso(); }
+  };
+})(typeof window !== 'undefined' ? window : globalThis);

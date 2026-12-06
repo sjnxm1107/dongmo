@@ -93,6 +93,21 @@ body {
 
 button, input, select, textarea { font: inherit; color: inherit; }
 
+/* 手机点按不要那一下蓝色高亮（浏览器自带），按下反馈由各自的 :active 负责 */
+html { -webkit-tap-highlight-color: transparent; }
+button, a, label, input, select, textarea, [role="button"] {
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+
+/* Netlify 免费站的「Powered by Netlify」角标会压在底栏上（JS 也会摘一次）
+   它是 HUD 脚本往 body 里塞的 srcdoc iframe，id 是 nl-badge-frame */
+#nl-badge-frame,
+#nl-hud-frame,
+#netlify-badge,
+[class*="netlify-badge"],
+iframe[src*="netlify.com"] { display: none !important; }
+
 h1, h2, h3, p { margin: 0; }
 
 a { color: inherit; text-decoration: none; }
@@ -188,9 +203,16 @@ a { color: inherit; text-decoration: none; }
 
 .nav__more:hover { background: var(--bg-soft); color: var(--fg); }
 
+/* 手机端才出现的东西：顶部品牌栏、底栏那盏滑动的「灯」、首页日期旁的方图位 */
+.topbar { display: none; }
+.nav__pill { display: none; }
+.hbrand { display: none; }
+
 .content { flex: 1; overflow-y: auto; overflow-x: hidden; }
 
 .page { display: none; max-width: 1100px; margin: 0 auto; padding: 26px 34px 64px; }
+/* 右下角钉着按钮的页面，底部多留一截，别让按钮盖住最后一行 */
+.page[data-page="today"], .page[data-page="fitness"] { padding-bottom: 118px; }
 .page.is-active { display: block; }
 
 .page__head { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 18px; }
@@ -518,8 +540,9 @@ a { color: inherit; text-decoration: none; }
 @media (max-width: 900px) {
   :root { --nav-w: 64px; }
   .nav { padding: 16px 8px 12px; }
-  .nav__brand { font-size: 0; padding: 0 0 18px; text-align: center; }
-  .nav__brand::after { content: "冬"; font-size: 18px; letter-spacing: 0; }
+  /* 窄栏只留图形标：字号归零藏文字，同时把行高钉住，别让「冬」溢出到栏外 */
+  .nav__brand { font-size: 0; line-height: 1; padding: 0 0 18px; text-align: center; }
+  .nav__brand::after { content: none; }
   .nav__text { display: none; }
   .nav__item { justify-content: center; padding: 10px 0; }
   .nav__item.is-active::before { left: -8px; }
@@ -527,33 +550,127 @@ a { color: inherit; text-decoration: none; }
   .page { padding: 22px 20px 56px; }
 }
 
+/* ================= 手机端（≤700px） =================
+ * 结构不变，只换皮：左栏变成底部悬浮导航，顶上多一条品牌栏。
+ * 顶部留白走 safe-area：浏览器里是 0，加到主屏全屏后才真正让出来。
+ */
 @media (max-width: 700px) {
-  body { overflow: auto; }
-  .app { flex-direction: column; height: auto; min-height: 100vh; }
-  .nav {
-    width: 100%;
+  /* 整页不滚：只有 .content 内部滚。这样浏览器不会收起地址栏，
+     底栏（position:fixed）不会跟着视口高度一跳一跳的 */
+  html, body { height: 100%; overflow: hidden; }
+  body { background: var(--bg); overscroll-behavior: none; }
+
+  .app {
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    height: 100dvh;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  /* ---- 顶部品牌栏 ---- */
+  .topbar {
+    display: flex;
     flex: 0 0 auto;
+    align-items: center;
+    gap: 9px;
+    position: relative;
+    z-index: 25;
+    padding: calc(env(safe-area-inset-top) + 12px) 18px 12px;
+    background: var(--bg);
+    border-bottom: 1px solid var(--line);
+  }
+  .topbar__logo { width: 26px; height: 26px; border-radius: 7px; display: block; }
+  .topbar__name { font-size: 19px; font-weight: 650; letter-spacing: .22em; }
+
+  /* ---- 左栏 → 底部悬浮导航 ---- */
+  .nav {
+    position: fixed;
+    left: 12px;
+    right: 12px;
+    top: auto;
+    bottom: calc(env(safe-area-inset-bottom) + 10px);
+    width: auto;
+    flex: none;
     flex-direction: row;
     align-items: center;
-    gap: 4px;
-    padding: 8px 10px;
-    border-right: 0;
-    border-bottom: 1px solid var(--line);
-    position: sticky;
-    top: 0;
-    z-index: 20;
-    background: var(--bg);
+    gap: 0;
+    padding: 7px 6px;
+    border: 1px solid var(--line);
+    border-radius: 22px;
+    background: var(--card);
+    box-shadow: 0 8px 28px rgba(47, 53, 66, .10);
+    z-index: 40;
   }
-  .nav__brand { padding: 0 8px 0 2px; font-size: 15px; letter-spacing: .1em; }
-  .nav__brand::after { content: none; }
-  .nav__list { flex-direction: row; flex: 1; justify-content: flex-end; gap: 2px; }
-  .nav__item { width: auto; padding: 8px; }
+  .nav__brand { display: none; }
+  .nav__list { flex: 1 1 auto; flex-direction: row; gap: 0; }
+  .nav__item {
+    width: auto;
+    flex: 1 1 0;
+    justify-content: center;
+    padding: 10px 0;
+    background: none;
+    color: var(--muted);
+    /* 必须压在高亮灯(z-index:1)上面，否则图标被那块色遮住 */
+    position: relative;
+    z-index: 2;
+  }
+  .nav__item:hover { background: none; }
+  .nav__item.is-active { background: none; color: var(--fg); font-weight: 400; }
   .nav__item.is-active::before { display: none; }
-  .nav__foot { margin: 0; padding: 0; }
-  .nav__more { padding: 8px; }
-  .content { overflow: visible; }
-  .page { padding: 18px 14px 48px; }
+  .nav__icon { display: flex; }
+  .nav__icon .i { width: 22px; height: 22px; }
+  .nav__text { display: none; }
+  .nav__item:active .nav__icon { transform: scale(.9); transition: transform .1s; }
+  .nav__item.is-active .nav__icon { animation: navPop .34s cubic-bezier(.3, 1.4, .5, 1) both; }
+
+  /* 跟着当前页滑动的那盏灯 */
+  .nav__pill {
+    display: block;
+    position: absolute;
+    left: 0;
+    top: 7px;
+    bottom: 7px;
+    width: 0;
+    border-radius: 16px;
+    background: var(--accent-soft);
+    transition: transform .3s cubic-bezier(.22, .61, .36, 1), width .3s cubic-bezier(.22, .61, .36, 1);
+    z-index: 1;
+    pointer-events: none;
+  }
+
+  .nav__foot { margin: 0; padding: 0; display: contents; }
+  .nav__more {
+    flex: 0 0 46px;
+    width: auto;
+    padding: 10px 0;
+    text-align: center;
+    letter-spacing: 0;
+    font-size: 17px;
+    position: relative;
+    z-index: 2;
+  }
+
+  /* ---- 内容区：唯一会滚的东西 ---- */
+  .content {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+    padding-bottom: calc(env(safe-area-inset-bottom) + 92px);
+    overscroll-behavior-y: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+  .page { padding: 12px 12px 26px; }
+  .page__head { margin-bottom: 12px; }
+  .page__title { font-size: 19px; }
+
+  /* 右下角按钮、提示条、存下按钮的定位放在文件末尾（桌面规则在后面定义，得压住它们） */
+
   .cards { grid-template-columns: 1fr; }
+
+  /* 抽屉：从底部上来，占大半个屏 */
   .drawer {
     top: auto;
     left: 0;
@@ -568,6 +685,13 @@ a { color: inherit; text-decoration: none; }
   }
   .drawer.is-in { transform: none; }
 }
+
+@keyframes navPop {
+  0% { transform: scale(.86) translateY(2px); }
+  55% { transform: scale(1.1) translateY(-2px); }
+  100% { transform: scale(1) translateY(0); }
+}
+
 
 /* ---------------- 课程表 ---------------- */
 
@@ -715,7 +839,9 @@ a { color: inherit; text-decoration: none; }
 .plan.is-important .plan__star { color: var(--accent); }
 
 .plan__text { flex: 1; min-width: 0; cursor: pointer; overflow-wrap: anywhere; }
-.plan.is-done .plan__text { color: var(--muted); text-decoration: line-through; }
+.plan.is-done .plan__text { color: var(--muted); }
+/* 删除线要挂在 .strike 自己身上：它是 inline-block，祖先的 text-decoration 穿不进来 */
+.plan.is-done .strike { text-decoration: line-through; text-decoration-thickness: 1px; }
 
 .plan__edit {
   flex: 1;
@@ -775,6 +901,49 @@ a { color: inherit; text-decoration: none; }
 .plans__sep { font-size: 12.5px; color: var(--muted); margin: 14px 6px 6px; }
 .plans--done .plan__star, .plans--done .plan__check { opacity: .5; }
 .plans__all-done { text-align: center; color: var(--ok); font-size: 14px; padding: 10px 0 4px; }
+
+/* 列表末尾的「已完成 N 条」入口 */
+.done-entry {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  margin: 12px 0 2px;
+  padding: 9px 12px;
+  border: 1px dashed var(--line);
+  border-radius: var(--r-sm);
+  background: none;
+  color: var(--muted);
+  font-size: 13px;
+  cursor: pointer;
+  transition: border-color .12s, color .12s, background .12s;
+}
+.done-entry:hover { border-color: var(--line-strong); color: var(--fg); background: var(--bg-soft); }
+
+/* 「已完成」浮层里的行 */
+.donerow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 4px;
+  border-bottom: 1px solid var(--line);
+  cursor: pointer;
+  border-radius: 6px;
+}
+.donerow:last-child { border-bottom: 0; }
+.donerow:hover { background: var(--bg-soft); }
+.donerow__text {
+  flex: 1;
+  min-width: 0;
+  font-size: 13.5px;
+  color: var(--muted);
+  text-decoration: line-through;
+  overflow-wrap: anywhere;
+}
+.donerow__meta { flex: 0 0 auto; font-size: 11.5px; color: var(--muted); }
+.donerow__hint { flex: 0 0 auto; font-size: 11.5px; color: var(--muted); opacity: 0; }
+.donerow:hover .donerow__hint { opacity: .8; }
 
 .add { margin-top: 18px; display: flex; gap: 8px; align-items: center; }
 .add__input {
@@ -895,6 +1064,7 @@ a { color: inherit; text-decoration: none; }
 .hrow__check .i { width: 15px; height: 15px; }
 .hrow__text { flex: 1; min-width: 0; font-size: 14px; overflow-wrap: anywhere; }
 .hrow.is-done .hrow__text { color: var(--muted); }
+.hrow.is-done .strike { text-decoration: line-through; text-decoration-thickness: 1px; }
 .hrow.is-completing .hrow__text { color: var(--muted); transition: color .3s .1s; }
 .hrow__star { flex: 0 0 auto; display: flex; align-items: center; color: var(--warn); }
 .hrow__star .i { width: 13px; height: 13px; }
@@ -1268,6 +1438,9 @@ a { color: inherit; text-decoration: none; }
   letter-spacing: .05em;
   white-space: nowrap;
 }
+/* 第几周：电脑端接在下面同一行，手机端另起一行（前面不带那个点） */
+.hdate__week { font-weight: inherit; }
+.hdate__week::before { content: " · "; }
 
 /* 今天怎么样：单独一块 */
 .hsum {
@@ -1282,15 +1455,35 @@ a { color: inherit; text-decoration: none; }
 }
 
 .home-top .quote {
+  position: relative;
   margin-bottom: 0;
   flex-direction: column;
-  justify-content: center;
+  flex-wrap: nowrap;   /* 换行会让译文按整行宽撑开，把整个页面顶出屏幕 */
   align-items: stretch;
-  gap: 8px;
+  min-width: 0;
+  gap: 6px;
   padding: 22px 28px;
 }
-.home-top .quote__text { font-size: 23px; line-height: 1.65; }
-.quote__tr {
+/* 诗句固定两行高：短句只写一行、长句最多两行——块高不随句子长短变，下面的内容就不会被推来推去 */
+.home-top .quote__text {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  /* 高度跟着字号走（正好两行）：改字号时框也一起变，才不会露出被切一半的第三行 */
+  height: calc(2 * 1.65em);
+  font-size: 23px;
+  line-height: 1.65;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+/* 译文固定占一行，没有译文也留着位置，所以中文/外文切换时块高一样 */
+.home-top .quote__tr {
+  display: block;
+  min-width: 0;
+  height: 1.6em;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
   font-size: 15px;
   line-height: 1.6;
   color: var(--fg-soft);
@@ -1392,6 +1585,22 @@ a { color: inherit; text-decoration: none; }
 }
 .quick__area:focus { border-style: solid; border-color: var(--accent); }
 
+/* 「存下」按钮：手机端才显示（电脑端靠 Ctrl+Enter） */
+.quick__send {
+  display: none;
+  align-self: flex-end;
+  margin-top: 8px;
+  padding: 7px 16px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--accent-fg);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.quick__send:active { filter: brightness(.94); }
+
 /* 计划条进度 */
 .plan__prog { display: flex; align-items: center; gap: 5px; flex: 0 0 auto; }
 .plan__minus {
@@ -1468,11 +1677,80 @@ a { color: inherit; text-decoration: none; }
   .home-top, .home-bottom { grid-template-columns: 1fr; }
 }
 
+/* ---- 手机端首页：日期 + 方图位 + 语录，下面两列小方块 ---- */
 @media (max-width: 700px) {
-  .home-grid { grid-template-columns: 1fr; }
-  .home-grid .card { min-height: 0; }
-  .home-bottom { grid-template-columns: 1fr; }
+  /* 外层两个容器拆掉，六张卡直接参与页面的两列网格 */
+  .page[data-page="home"].is-active {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    align-items: stretch;
+    gap: 12px;
+    padding: 12px 12px 26px;
+  }
+  .home-top, .home-grid, .home-bottom { display: contents; }
+
+  /* 第一行：左日期、右方图位（以后换图只改页面里的 src） */
+  .hdate { grid-column: 1; }
+  .hbrand {
+    display: flex;
+    grid-column: 2;
+    align-items: center;
+    justify-content: flex-end;
+    min-width: 0;
+  }
+  .hbrand__img {
+    width: 100%;
+    max-width: 136px;
+    aspect-ratio: 1 / 1;
+    height: auto;
+    object-fit: contain;      /* 抠好的立绘，别裁 */
+    filter: drop-shadow(0 8px 18px rgba(47, 53, 66, .16));
+  }
+
+  /* 语录通栏：手机上诗句 21px（框高跟着字号走），译文最多两行 */
+  .home-top .quote { grid-column: 1 / -1; }
+  .home-top .quote__text { font-size: 21px; }
+  .home-top .quote__tr {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    white-space: normal;
+    height: calc(2 * 1.6em);
+    font-size: 13.5px;
+  }
+  .hsum {
+    grid-column: 1 / -1;
+    margin-bottom: 0;
+    padding: 12px 16px;
+    font-size: 13.5px;
+    border-radius: 18px;
+  }
+
+  .home-grid .card,
+  .home-bottom .card { min-height: 0; height: auto; }
+
+  /* 顺序：计划 | 课程 ／ 考试 | 拾念 ／ 训练 | 体重（拾念往上提，方便随手记） */
+  .home-grid .card:nth-child(1) { order: 1; }   /* 我的计划 */
+  .home-grid .card:nth-child(2) { order: 2; }   /* 今日课程 */
+  .home-grid .card:nth-child(3) { order: 3; }   /* 考试 */
+  .home-bottom .card:nth-child(2) { order: 4; } /* 拾念 */
+  .home-grid .card:nth-child(4) { order: 5; }   /* 今日训练 */
+  .home-bottom .card:nth-child(1) { order: 6; } /* 体重趋势 */
+
+  /* 手机端日期块的字号与行距 */
+  .hdate { padding: 16px 18px; gap: 4px; }
+  .hdate__day { font-size: 38px; }
+  .hdate__sub { font-size: 13px; letter-spacing: .02em; line-height: 1.5; white-space: normal; }
+  .hdate__week { display: block; }
+  .hdate__week::before { content: none; }
+
+  /* 卡片圆角大一点，贴近手机 */
+  .card { border-radius: 18px; }
+  .card__head { padding: 14px 16px 8px; }
+  .card__body { padding: 0 12px 12px; }
+  .card__foot { padding: 0 14px 12px; }
 }
+
 
 /* 切页 / 切 tab 动画：从下方 12px 浮上来 */
 @keyframes pageIn {
@@ -1482,6 +1760,18 @@ a { color: inherit; text-decoration: none; }
 .page.page-in {
   animation: pageIn .3s cubic-bezier(.22, .61, .36, 1) both;
 }
+
+/* 手机端切页：按导航顺序从左右滑进来（往右切从右边来，往左切从左边来） */
+@keyframes pageInRight {
+  from { opacity: 0; transform: translateX(22px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes pageInLeft {
+  from { opacity: 0; transform: translateX(-22px); }
+  to { opacity: 1; transform: none; }
+}
+.page.page-in.page-in-right { animation: pageInRight .28s cubic-bezier(.22, .61, .36, 1) both; }
+.page.page-in.page-in-left { animation: pageInLeft .28s cubic-bezier(.22, .61, .36, 1) both; }
 
 /* 一笔划过：只覆盖文字本身的宽度 */
 .strike { position: relative; display: inline-block; max-width: 100%; }
@@ -1549,12 +1839,31 @@ a { color: inherit; text-decoration: none; }
 .celebrate__title { font-size: 22px; font-weight: 600; letter-spacing: .04em; }
 .celebrate__sub { margin-top: 6px; font-size: 13px; color: var(--muted); }
 
-/* 计划页右下角的定制按钮（和健身的开始训练同一套） */
-.fab-custom {
+/* 右下角的固定按钮容器：挂在 body 下，不受 .page 切页动画的 transform 影响 */
+#fab-root {
   position: fixed;
   right: 30px;
   bottom: 30px;
   z-index: 30;
+  display: flex;
+  flex-direction: row-reverse;
+  align-items: center;
+  gap: 10px;
+}
+
+/* 更新提示 */
+.updrow { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.updbox {
+  margin-top: 8px;
+  padding: 10px 12px;
+  background: var(--bg-soft);
+  border-radius: var(--r-sm);
+}
+.updlist { margin: 0; padding-left: 18px; font-size: 13px; color: var(--fg-soft); }
+.updlist li { margin: 3px 0; }
+
+/* 计划页右下角的添加按钮（和健身的开始训练同一套） */
+.fab-custom {
   padding: 15px 28px;
   border: 0;
   border-radius: 14px;
@@ -1672,10 +1981,6 @@ a { color: inherit; text-decoration: none; }
 
 /* 健身页右下角的开始训练 */
 .fab-start {
-  position: fixed;
-  right: 30px;
-  bottom: 30px;
-  z-index: 30;
   padding: 15px 28px;
   border: 0;
   border-radius: 14px;
@@ -1709,3 +2014,208 @@ a { color: inherit; text-decoration: none; }
 }
 .chart-block__title { font-size: 13px; color: var(--fg-soft); font-weight: 600; margin-bottom: 6px; }
 .chart--sm { height: 120px; }
+
+/* ================= 手机端：压住后面定义的桌面规则 =================
+ * 这些选择器（#fab-root、#toast-root…）的桌面版本写在文件靠后的位置，
+ * 同优先级下后来者胜，所以手机端的覆盖必须放在最后。
+ */
+@media (max-width: 700px) {
+  /* 右下角按钮浮在底栏上方 */
+  #fab-root { right: 16px; bottom: calc(env(safe-area-inset-bottom) + 86px); }
+  .fab-custom, .fab-start { padding: 13px 22px; border-radius: 999px; font-size: 14.5px; }
+
+  /* 提示条别被底栏压住 */
+  #toast-root { bottom: calc(env(safe-area-inset-bottom) + 100px); }
+  #undo-root { bottom: calc(env(safe-area-inset-bottom) + 150px); }
+  #banner-root { top: 0; padding-top: env(safe-area-inset-top); }
+
+  /* 拾念卡片上的「存下」（电脑端靠 Ctrl+Enter） */
+  .quick__send { display: inline-block; }
+
+  /* 设置里的节次时间：4 列在 390 宽下会被切掉，改成 3 列 */
+  .slots { grid-template-columns: repeat(3, 1fr); }
+}
+
+/* ================= 手机端：课程表「单日视图」 ================= */
+.dayview { display: flex; flex-direction: column; gap: 12px; }
+
+.daytabs {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 4px;
+  padding: 6px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+}
+.daytab {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 8px 0 7px;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+  position: relative;
+  -webkit-tap-highlight-color: transparent;
+}
+.daytab b { font-size: 13px; font-weight: 600; }
+.daytab span { font-size: 10.5px; font-variant-numeric: tabular-nums; }
+.daytab.is-today b { color: var(--accent); }
+.daytab.is-active { background: var(--accent-soft); color: var(--fg); }
+.daytab.is-active b { color: var(--fg); }
+.daytab__dot {
+  position: absolute;
+  bottom: 3px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--accent);
+  opacity: .75;
+}
+
+/* 当天的时间轴 */
+.daylist {
+  position: relative;
+  padding: 4px 0 4px 62px;
+}
+.daylist::before {
+  content: '';
+  position: absolute;
+  left: 58px;
+  top: 10px;
+  bottom: 10px;
+  width: 1px;
+  background: var(--line-strong);
+}
+.dcourse {
+  position: relative;
+  display: block;
+  width: 100%;
+  text-align: left;
+  margin: 0 0 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--accent);
+  border-radius: 14px;
+  background: var(--card);
+  color: var(--fg);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.dcourse:active { transform: scale(.99); }
+.dcourse__time {
+  position: absolute;
+  left: -62px;
+  top: 14px;
+  width: 44px;
+  text-align: right;
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.dcourse__dot {
+  position: absolute;
+  left: -5px;
+  top: 19px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.dcourse__name { display: block; font-size: 14.5px; font-weight: 600; }
+.dcourse__meta { display: block; font-size: 12px; color: var(--muted); margin-top: 3px; }
+.dcourse.is-now { box-shadow: 0 0 0 2px var(--accent-soft); }
+.dcourse.is-now .dcourse__name::after {
+  content: '进行中';
+  margin-left: 6px;
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--accent);
+}
+
+/* ================= 毛玻璃外观（只换皮，不动布局与交互） =================
+ * 做法：body 上铺三团很淡的径向渐变当「背后的东西」，
+ *       主要的面（卡片、顶栏、底栏、浮层）改成半透明 + backdrop-filter 模糊。
+ */
+
+:root {
+  --glass: rgba(252, 250, 244, .50);
+  --glass-strong: rgba(252, 250, 244, .74);
+  --glass-line: rgba(255, 255, 255, .72);
+  --glass-fx: blur(14px) saturate(118%);
+  --glass-shadow: 0 10px 30px rgba(47, 53, 66, .10), inset 0 1px 0 rgba(255, 255, 255, .55);
+  --glass-pill: rgba(111, 140, 163, .18);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --glass: rgba(38, 43, 53, .58);
+    --glass-strong: rgba(38, 43, 53, .74);
+    --glass-line: rgba(255, 255, 255, .10);
+    --glass-fx: blur(14px) saturate(112%);
+    --glass-shadow: 0 12px 34px rgba(0, 0, 0, .32), inset 0 1px 0 rgba(255, 255, 255, .07);
+    --glass-pill: rgba(157, 182, 200, .16);
+  }
+}
+
+/* 玻璃要有东西可糊：极淡的雾蓝 / 米黄 / 苔绿三团 */
+body {
+  background-color: var(--bg);
+  background-image:
+    radial-gradient(52% 44% at 8% 0%, rgba(111, 140, 163, .32), transparent 66%),
+    radial-gradient(44% 38% at 96% 10%, rgba(168, 131, 74, .18), transparent 68%),
+    radial-gradient(58% 52% at 78% 100%, rgba(93, 127, 102, .20), transparent 68%);
+  background-repeat: no-repeat;
+  background-attachment: fixed;
+}
+
+@media (prefers-color-scheme: dark) {
+  body {
+    background-image:
+      radial-gradient(46% 38% at 10% 4%, rgba(157, 182, 200, .14), transparent 70%),
+      radial-gradient(40% 34% at 94% 12%, rgba(212, 181, 120, .08), transparent 72%),
+      radial-gradient(54% 48% at 76% 98%, rgba(134, 171, 142, .10), transparent 72%);
+  }
+}
+
+/* 主面：半透明 + 模糊 + 一条淡白边 */
+.card,
+.hdate,
+.hsum,
+.quote,
+.fit-card,
+.topbar,
+.nav,
+.modal,
+.drawer,
+.undo-bar,
+.daytabs {
+  background-color: var(--glass);
+  background-image: url("../assets/noise.png");
+  background-repeat: repeat;
+  border-color: var(--glass-line);
+  box-shadow: var(--glass-shadow);
+  -webkit-backdrop-filter: var(--glass-fx);
+  backdrop-filter: var(--glass-fx);
+}
+
+/* 浮层要更实一点，否则底下的内容会透上来干扰阅读 */
+.modal,
+.drawer { background-color: var(--glass-strong); }
+
+/* 底栏那盏灯改成半透明，才像贴在玻璃上 */
+.nav__pill { background: var(--glass-pill); }
+
+/* 导入数据包时的预览块 */
+.impbox {
+  padding: 10px 12px;
+  background: var(--bg-soft);
+  border-radius: var(--r-sm);
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--fg-soft);
+}

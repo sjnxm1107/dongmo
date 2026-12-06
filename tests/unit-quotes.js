@@ -107,6 +107,56 @@ t('没有诗句库时返回 null', () => {
   globalThis.DM.quotes = saved;
 });
 
+/* ---------- 首页随机（1.12.0 起：每次打开换一句，且不和上一次重复） ---------- */
+
+t('randomQuoteIndex：库空了返回 -1', () => {
+  const saved = globalThis.DM.quotes;
+  globalThis.DM.quotes = { list: [] };
+  eq(L.randomQuoteIndex(-1), -1);
+  globalThis.DM.quotes = saved;
+});
+
+t('randomQuoteIndex：结果永远在范围内', () => {
+  for (let i = 0; i < 200; i++) {
+    const idx = L.randomQuoteIndex(-1, () => i / 200);
+    ok(idx >= 0 && idx < LIST.length, '越界：' + idx);
+  }
+});
+
+t('randomQuoteIndex：给 rnd=1 / 负数 / NaN 也不越界', () => {
+  [1, -3, NaN, 0].forEach(r => {
+    const idx = L.randomQuoteIndex(-1, () => r);
+    ok(idx >= 0 && idx < LIST.length, 'rnd=' + r + ' 时越界：' + idx);
+  });
+});
+
+t('randomQuoteIndex：不会取到 exclude 那一句', () => {
+  for (let i = 0; i < 200; i++) {
+    const idx = L.randomQuoteIndex(42, () => i / 200);
+    ok(idx !== 42, '第 ' + i + ' 次取到了要排除的那句');
+    ok(idx >= 0 && idx < LIST.length, '越界：' + idx);
+  }
+});
+
+t('randomQuoteIndex：只有一条时只能给 0', () => {
+  const saved = globalThis.DM.quotes;
+  globalThis.DM.quotes = { list: [LIST[0]] };
+  eq(L.randomQuoteIndex(0, () => 0.9), 0);
+  globalThis.DM.quotes = saved;
+});
+
+t('randomQuote：拿得到完整的一条', () => {
+  const q = L.randomQuote(-1, () => 0.35);
+  ok(q && q.t && q.a && q.s, '字段不全');
+});
+
+t('randomQuote：库空了返回 null', () => {
+  const saved = globalThis.DM.quotes;
+  globalThis.DM.quotes = { list: [] };
+  eq(L.randomQuote(-1), null);
+  globalThis.DM.quotes = saved;
+});
+
 console.log('');
 for (const f of fails) console.log('  FAIL  ' + f.name + '\n        ' + f.msg);
 console.log('  通过 ' + pass + ' / 失败 ' + fails.length + ' / 共 ' + (pass + fails.length));

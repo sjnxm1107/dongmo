@@ -11,7 +11,8 @@
   DM.page = DM.page || {};
 
   var host = null;
-  var quoteOffset = 0;
+  var quoteIndex = null;      // 本次打开页面取到的句子；切回首页不变，点一下才换
+  var QUOTE_KEY = 'dongmo:lastquote';
 
   function plans() { return DM.store.get('plans'); }
   function courses() { return DM.store.get('courses'); }
@@ -251,8 +252,18 @@
     var weekTxt = (week >= 1 && week <= 30) ? ' · 第 ' + week + ' 周' : '';
     return '<div class="hdate">' +
       '<div class="hdate__day">' + (now.getMonth() + 1) + '月' + now.getDate() + '日</div>' +
-      '<div class="hdate__sub">' + U.weekdayCN(now) + (lunar ? ' · ' + lunar : '') + weekTxt + '</div>' +
+      '<div class="hdate__sub">' + U.weekdayCN(now) + (lunar ? ' · ' + lunar : '') +
+      (weekTxt ? '<b class="hdate__week">第 ' + week + ' 周</b>' : '') +
+      '</div>' +
       '</div>';
+  }
+
+  /**
+   * 手机端日期右边那块方图位。
+   * 图是 assets/mascot.png（已经抠掉白底的那张立绘）；换图只改下面这一个 src。
+   */
+  function tplBrandSlot() {
+    return '<div class="hbrand"><img class="hbrand__img" src="assets/mascot.png" alt=""></div>';
   }
 
   /** 今天怎么样，单独一块 */
@@ -262,15 +273,46 @@
 
   /* ---------------- 古诗条 ---------------- */
 
+  function readLastQuote() {
+    try {
+      var v = parseInt(localStorage.getItem(QUOTE_KEY), 10);
+      return isFinite(v) && v >= 0 ? v : -1;
+    } catch (e) { return -1; }
+  }
+
+  function saveLastQuote(i) {
+    try { localStorage.setItem(QUOTE_KEY, String(i)); } catch (e) { /* 存不下就算了 */ }
+  }
+
+  /** 每次打开页面取一句随机的；同一次打开里不换（切走再回来还是这句） */
+  function currentQuote() {
+    var list = (DM.quotes && DM.quotes.list) || [];
+    if (!list.length) return null;
+    if (quoteIndex == null || !list[quoteIndex]) {   // 诗句库变了也要能重新取
+      quoteIndex = DM.logic.randomQuoteIndex(readLastQuote());
+      saveLastQuote(quoteIndex);
+    }
+    return list[quoteIndex] || null;
+  }
+
+  function nextQuote() {
+    var list = (DM.quotes && DM.quotes.list) || [];
+    if (list.length < 2) return;
+    quoteIndex = DM.logic.randomQuoteIndex(quoteIndex);
+    saveLastQuote(quoteIndex);
+  }
+
   function tplQuote() {
-    var q = DM.logic.quoteOfDay(new Date(), quoteOffset);
+    var q = currentQuote();
     if (!q) return '';
+    // 译文行没有内容也渲染出来，块高才不会因为中文/外文切换而变
     return '<div class="quote" data-act="next-quote" role="button" tabindex="0" title="点一下换一句">' +
       '<span class="quote__text">「' + U.esc(q.t) + '」</span>' +
-      (q.tr ? '<span class="quote__tr">' + U.esc(q.tr) + '</span>' : '') +
+      '<span class="quote__tr">' + (q.tr ? U.esc(q.tr) : '') + '</span>' +
       '<span class="quote__from">' + U.esc(q.a) + '《' + U.esc(q.s) + '》</span>' +
       '</div>';
   }
+
 
   /* ---------------- 考试倒计时 ---------------- */
 
@@ -320,7 +362,8 @@
       '<div class="card__body">' +
       '<form id="quick-idea" class="quick quick--fill">' +
       '<textarea class="quick__area" id="quick-input" maxlength="500" ' +
-      'placeholder="随手记一个念头，Ctrl+Enter 存下"></textarea>' +
+      'title="Ctrl+Enter 也能存下" placeholder="随手记一个念头"></textarea>' +
+      '<button class="quick__send" type="submit" title="Ctrl+Enter 也能存">存下</button>' +
       '</form>' +
       '</div>' +
       '</section>';
@@ -331,7 +374,7 @@
   function render() {
     if (!host) return;
     host.innerHTML =
-      '<div class="home-top">' + tplDateBlock() + tplQuote() + '</div>' +
+      '<div class="home-top">' + tplDateBlock() + tplBrandSlot() + tplQuote() + '</div>' +
       tplDaySummary() +
       '<div class="home-grid">' +
       tplPlanCard() + tplCourseCard() + tplExamCard() + tplFitnessCard() +
@@ -425,7 +468,7 @@
       if (!actEl) return;
 
       if (actEl.dataset.act === 'next-quote') {
-        quoteOffset += 1;
+        nextQuote();
         render();
         var qEl = host.querySelector('.quote');
         if (qEl) qEl.classList.add('is-swap');
@@ -449,13 +492,25 @@
       if (!e.target.closest || !e.target.closest('#quick-input')) return;
       if (!(e.ctrlKey || e.metaKey) || e.key !== 'Enter') return;
       e.preventDefault();
-      var inp = host.querySelector('#quick-input');
-      if (DM.ideasAdd && DM.ideasAdd(inp ? inp.value : '')) {
-        render();
-        var next = host.querySelector('#quick-input');
-        if (next) next.focus();
-      }
+      saveQuickIdea();
     });
+
+    // 手机上没键盘，靠这个按钮存（电脑端藏起来）
+    el.addEventListener('submit', function (e) {
+      if (!e.target.closest || !e.target.closest('#quick-idea')) return;
+      e.preventDefault();
+      saveQuickIdea();
+    });
+  }
+
+  function saveQuickIdea() {
+    var inp = host && host.querySelector('#quick-input');
+    if (!inp) return false;
+    if (!DM.ideasAdd || !DM.ideasAdd(inp.value)) return false;
+    render();
+    var next = host.querySelector('#quick-input');
+    if (next) next.focus();
+    return true;
   }
 
   DM.page.home = {

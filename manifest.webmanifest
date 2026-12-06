@@ -1,0 +1,16 @@
+{
+  "name": "冬墨",
+  "short_name": "冬墨",
+  "description": "今日看板：计划、课表、训练、体重，一屏看完",
+  "start_url": ".",
+  "scope": ".",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f5f4f1",
+  "theme_color": "#f5f4f1",
+  "lang": "zh-CN",
+  "icons": [
+    { "src": "assets/logo-180.png", "sizes": "180x180", "type": "image/png" },
+    { "src": "assets/logo-256.png", "sizes": "256x256", "type": "image/png", "purpose": "any" }
+  ]
+}

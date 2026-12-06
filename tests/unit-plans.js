@@ -262,6 +262,64 @@ t('planProgress：带 target 且已满的算已完成', () => {
   eq(L.planProgress(list).percent, 67);
 });
 
+/* ---------- 已完成：最近几条露、其余收起 ---------- */
+
+t('recentDone：默认只露最近 5 条', () => {
+  const list = [];
+  for (let i = 0; i < 8; i++) {
+    list.push(mk({ text: 'D' + i, done: true, doneAt: '2026-12-0' + (i + 1) + 'T09:00:00Z' }));
+  }
+  const r = L.recentDone(list);
+  eq(r.total, 8);
+  eq(r.shown.length, 5);
+  eq(r.hidden.length, 3);
+  eq(r.shown[0].text, 'D7', '最近的排最前');
+  eq(r.shown[4].text, 'D3');
+  eq(r.hidden[0].text, 'D2');
+});
+
+t('recentDone：跨天也算，不看是哪天完成的', () => {
+  const list = [
+    mk({ text: '今天', date: '2026-12-06', done: true, doneAt: '2026-12-06T09:00:00Z' }),
+    mk({ text: '上周', date: '2026-11-29', done: true, doneAt: '2026-11-29T09:00:00Z' })
+  ];
+  eq(L.recentDone(list, 5).shown.map(x => x.text), ['今天', '上周']);
+});
+
+t('recentDone：没做完的不算进去', () => {
+  const list = [
+    mk({ text: 'Done', done: true, doneAt: '2026-12-04T09:00:00Z' }),
+    mk({ text: 'Open' })
+  ];
+  const r = L.recentDone(list);
+  eq(r.total, 1);
+  eq(r.shown.map(x => x.text), ['Done']);
+});
+
+t('recentDone：不限条数时全都露出来', () => {
+  const list = [];
+  for (let i = 0; i < 7; i++) list.push(mk({ done: true, doneAt: '2026-12-04T0' + i + ':00:00Z' }));
+  eq(L.recentDone(list, 9999).shown.length, 7);
+  eq(L.recentDone(list, 9999).hidden.length, 0);
+});
+
+t('recentDone：没有完成时间的老数据排在最后', () => {
+  const list = [
+    mk({ text: '没时间', done: true, doneAt: null, createdAt: '2026-12-09T00:00:00Z' }),
+    mk({ text: '有时间', done: true, doneAt: '2026-12-01T00:00:00Z' })
+  ];
+  eq(L.recentDone(list).shown.map(x => x.text), ['有时间', '没时间']);
+  eq(L.recentDone(list, 1).shown.map(x => x.text), ['有时间'], '露 1 条时不露老数据');
+});
+
+t('recentDone：进度满的也算完成', () => {
+  const list = [
+    mk({ text: '攒够', target: { cur: 10, total: 10 } }),
+    mk({ text: '没够', target: { cur: 9, total: 10 } })
+  ];
+  eq(L.recentDone(list).shown.map(x => x.text), ['攒够']);
+});
+
 console.log('');
 for (const f of fails) console.log('  FAIL  ' + f.name + '\n        ' + f.msg);
 console.log('  通过 ' + pass + ' / 失败 ' + fails.length + ' / 共 ' + (pass + fails.length));

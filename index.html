@@ -2,9 +2,12 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#f5f4f1" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#171614" media="(prefers-color-scheme: dark)">
 <title>冬墨</title>
+<link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="assets/favicon.ico" sizes="any">
 <link rel="icon" type="image/png" sizes="32x32" href="assets/logo-32.png">
 <link rel="icon" type="image/png" sizes="180x180" href="assets/logo-180.png">
@@ -13,7 +16,14 @@
 </head>
 <body>
 <div class="app">
+  <!-- 手机端顶部品牌条（电脑端隐藏，品牌在左栏里） -->
+  <header class="topbar" id="topbar">
+    <img class="topbar__logo" src="assets/logo-64.png" alt="">
+    <span class="topbar__name">冬墨</span>
+  </header>
+
   <aside class="nav" id="nav">
+    <span class="nav__pill" aria-hidden="true"></span>
     <div class="nav__brand"><img class="nav__logo" src="assets/logo-64.png" alt="">冬墨</div>
     <nav class="nav__list" id="nav-list"></nav>
     <div class="nav__foot">
@@ -30,6 +40,7 @@
   </main>
 </div>
 
+<div id="fab-root"></div>
 <div id="banner-root"></div>
 <div id="toast-root"></div>
 <div id="undo-root"></div>
@@ -49,6 +60,8 @@
 <script src="js/exams.js"></script>
 <script src="js/sheet-import.js"></script>
 <script src="js/settings.js"></script>
+<script src="js/sync.js"></script>
+<script src="js/update.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

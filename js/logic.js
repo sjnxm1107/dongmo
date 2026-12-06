@@ -170,6 +170,33 @@
     return { total: total, done: done, percent: total ? Math.round(done / total * 100) : 0 };
   }
 
+  /** 完成的先后：doneAt 新的在前；没记时间的排最后，同组按创建时间倒序 */
+  function compareDoneAt(a, b) {
+    var x = a.doneAt ? String(a.doneAt) : '';
+    var y = b.doneAt ? String(b.doneAt) : '';
+    if (x !== y) {
+      if (!x) return 1;
+      if (!y) return -1;
+      return y.localeCompare(x);
+    }
+    return String(b.createdAt || '').localeCompare(String(a.createdAt || ''));
+  }
+
+  /**
+   * 已完成的分成「最近显示的」和「收进已完成里的」。
+   * 页面上只留最近 limit 条（不看是哪天完成的），其余靠「已完成 N 条」入口看。
+   */
+  function recentDone(list, limit) {
+    var n = limit == null ? 5 : Math.max(0, limit | 0);
+    var all = (list || []).filter(planDone).sort(compareDoneAt);
+    return {
+      all: all,
+      shown: all.slice(0, n),
+      hidden: all.slice(n),
+      total: all.length
+    };
+  }
+
   /** 把昨天未完成的带到今天，幂等。返回新增条数 */
   function rollover(plans, today, yesterday) {
     var list = plans || [];
@@ -346,8 +373,32 @@
     return cn[ci];
   }
 
-  /* ---------- 当前课程 ---------- */
+  /* ---------- 随机诗句（首页每次打开换一句） ---------- */
 
+  /** 随机一个序号；给了 exclude 就在剩下的里挑，保证不和上一次重复 */
+  function randomQuoteIndex(exclude, rnd) {
+    var list = (DM.quotes && DM.quotes.list) || [];
+    var n = list.length;
+    if (!n) return -1;
+
+    var r = typeof rnd === 'function' ? Number(rnd()) : Math.random();
+    if (!isFinite(r) || r < 0) r = 0;
+    r = r - Math.floor(r);   // 只取小数部分，rnd 传 1 也不会越界
+
+    var skip = (typeof exclude === 'number' && exclude >= 0 && exclude < n) ? exclude : -1;
+    if (skip < 0 || n === 1) return Math.floor(r * n) % n;
+
+    var j = Math.floor(r * (n - 1)) % (n - 1);
+    return j >= skip ? j + 1 : j;
+  }
+
+  function randomQuote(exclude, rnd) {
+    var list = (DM.quotes && DM.quotes.list) || [];
+    var i = randomQuoteIndex(exclude, rnd);
+    return i < 0 ? null : list[i];
+  }
+
+  /* ---------- 当前课程 ---------- */
   /** 把分钟数说成「25 分钟」「1 小时 20 分钟」 */
   function fmtLeft(mins) {
     mins = Math.max(0, Math.round(mins || 0));
@@ -485,6 +536,7 @@
     planBump: planBump,
     planUnbump: planUnbump,
     planProgress: planProgress,
+    recentDone: recentDone,
     rollover: rollover,
     dayPlan: dayPlan,
     todayWorkout: todayWorkout,
@@ -501,6 +553,8 @@
     bodyFatOf: bodyFatOf,
     chartPath: chartPath,
     quoteOfDay: quoteOfDay,
+    randomQuoteIndex: randomQuoteIndex,
+    randomQuote: randomQuote,
     fmtLeft: fmtLeft,
     coursesAt: coursesAt,
     courseBanner: courseBanner,

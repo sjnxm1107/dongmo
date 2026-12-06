@@ -286,6 +286,18 @@
     }
   }
 
+  /* ---------------- 右下角固定按钮 ----------------
+   * 不能放在 .page 里面：.page 带着切页动画的 transform，
+   * 会把 position:fixed 的参照系变成 .page 自己（内容短时按钮就浮在半腰）。
+   * 所以统一挂在 body 下的 #fab-root，由 app.js 把点击转给当前页的 onFab()。
+   */
+
+  function fab(html) {
+    var host = doc.getElementById('fab-root');
+    if (!host) return;
+    host.innerHTML = html || '';
+  }
+
   /* ---------------- 顶部横幅 ---------------- */
 
   function banner(text, opts) {
@@ -391,6 +403,7 @@
     toast: toast,
     undo: undo,
     clearUndo: clearUndo,
+    fab: fab,
     banner: banner,
     hideBanner: hideBanner,
     confirm: confirmDialog,

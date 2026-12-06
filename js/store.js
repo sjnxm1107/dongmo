@@ -500,6 +500,64 @@
     return countOf(obj && obj.data);
   }
 
+  /**
+   * 只补本地没有的（按 id 判重）：两边的数据包互传时，不冲掉本地的改动。
+   * 注意：这边删掉的条目，如果对面那份里还有，会被加回来（没有删除记录）。
+   * 返回各板块补了多少条。
+   */
+  function mergeData(remote) {
+    var added = { courses: 0, plans: 0, body: 0, ideas: 0, exams: 0, logs: 0, weekPlan: 0 };
+    if (!U.isObj(remote)) return added;
+
+    function seenOf(list) {
+      var m = {};
+      (list || []).forEach(function (x) { if (x && x.id) m[x.id] = true; });
+      return m;
+    }
+
+    function addAll(list, normalized, bucket) {
+      var seen = seenOf(list);
+      (normalized || []).forEach(function (x) {
+        if (!x || !x.id || seen[x.id]) return;
+        list.push(x);
+        seen[x.id] = true;
+        added[bucket]++;
+      });
+    }
+
+    addAll(state.courses, normalizeCourses(remote.courses), 'courses');
+    addAll(state.plans, normalizePlans(remote.plans), 'plans');
+    addAll(state.body, normalizeBodyList(remote.body), 'body');
+    addAll(state.ideas, normalizeIdeas(remote.ideas), 'ideas');
+    addAll(state.exams, normalizeExams(remote.exams), 'exams');
+
+    if (U.isObj(remote.fitness)) {
+      var rf = normalizeFitness(remote.fitness);
+      addAll(state.fitness.logs, rf.logs, 'logs');
+
+      // 周计划：只补「这边还是空的」那些天
+      for (var d = 1; d <= 7; d++) {
+        var mine = state.fitness.weekPlan[d] || state.fitness.weekPlan[String(d)];
+        var theirs = rf.weekPlan[d] || rf.weekPlan[String(d)];
+        if (!theirs || !theirs.exercises || !theirs.exercises.length) continue;
+        if (mine && mine.exercises && mine.exercises.length) continue;
+        state.fitness.weekPlan[d] = theirs;
+        added.weekPlan++;
+      }
+    }
+
+    if (added.courses) writeRaw('courses', state.courses);
+    if (added.plans) writeRaw('plans', state.plans);
+    if (added.body) writeRaw('body', state.body);
+    if (added.ideas) writeRaw('ideas', state.ideas);
+    if (added.exams) writeRaw('exams', state.exams);
+    if (added.logs || added.weekPlan) writeRaw('fitness', state.fitness);
+
+    meta.lastWriteAt = U.nowIso();
+    try { writeRaw('meta', meta); } catch (e) { /* 同上 */ }
+    emit('all');
+    return added;
+  }
   function applyAll(data) {
     state.settings = normalizeSettings(data.settings);
     state.courses = normalizeCourses(data.courses);
@@ -554,6 +612,7 @@
     validateImport: validateImport,
     importPreview: importPreview,
     applyAll: applyAll,
+    mergeData: mergeData,
     countOf: countOf,
     metaInfo: metaInfo,
     reset: reset,

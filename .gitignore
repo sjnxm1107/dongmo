@@ -2,6 +2,9 @@
 冬墨备份-*.json
 *.bak
 
+# 发布产物（tools/publish.ps1 生成）
+build/
+
 # 系统文件
 Thumbs.db
 desktop.ini
@@ -11,3 +14,15 @@ desktop.ini
 .vscode/
 .idea/
 *.swp
+
+# 云同步函数依赖
+netlify/functions/node_modules/
+
+# 运行副本（publish 时重新生成）
+运行/
+
+# 打包产物（exe/apk）
+打包/
+
+# APK 签名密钥（绝不进仓库）
+.keys/

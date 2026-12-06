@@ -45,6 +45,7 @@
   }
 
   function show(key) {
+    var prev = current;
     if (current === key) { renderCurrent(); return; }
     if (current && DM.page[current] && DM.page[current].unmount) DM.page[current].unmount();
     current = key;
@@ -62,15 +63,58 @@
     if (DM.page[key] && DM.page[key].mount) DM.page[key].mount(el);
     renderCurrent();
 
-    // 切页动画：内容上滑淡入
+    // 切页动画：内容上滑淡入；手机端改成从切换方向滑进来
     if (el) {
-      el.classList.remove('page-in');
+      el.classList.remove('page-in', 'page-in-left', 'page-in-right');
       void el.offsetWidth;        // 强制重排，让同一个动画能重复播放
       el.classList.add('page-in');
+      if (prev && prev !== key && isNarrow()) {
+        var pi = pageIndex(prev), ni = pageIndex(key);
+        if (pi >= 0 && ni >= 0 && pi !== ni) {
+          el.classList.add(ni > pi ? 'page-in-right' : 'page-in-left');
+        }
+      }
     }
 
     var c = document.getElementById('content');
     if (c) c.scrollTop = 0;
+
+    movePill(!!prev);
+  }
+
+  function pageIndex(key) {
+    for (var i = 0; i < PAGES.length; i++) if (PAGES[i].key === key) return i;
+    return -1;
+  }
+
+  function isNarrow() {
+    return root.matchMedia ? root.matchMedia('(max-width: 700px)').matches : false;
+  }
+
+  /**
+   * 手机端底栏那盏「高亮灯」：挪到当前页的图标位置。
+   * 电脑端没有这盏灯（.nav__pill 在桌面样式里是 display:none）。
+   */
+  function movePill(animate) {
+    var nav = document.getElementById('nav');
+    if (!nav) return;
+    var pill = nav.querySelector('.nav__pill');
+    var act = nav.querySelector('.nav__item.is-active');
+    if (!pill || !act) return;
+    if (!isNarrow()) return;
+
+    var nr = nav.getBoundingClientRect();
+    var ar = act.getBoundingClientRect();
+    var cs = root.getComputedStyle(nav);
+    var base = nr.left + (parseFloat(cs.borderLeftWidth) || 0);
+
+    if (!animate) pill.style.transition = 'none';
+    pill.style.width = Math.round(ar.width) + 'px';
+    pill.style.transform = 'translateX(' + Math.round(ar.left - base) + 'px)';
+    if (!animate) {
+      void pill.offsetWidth;
+      pill.style.transition = '';
+    }
   }
 
   function renderCurrent() {
@@ -149,11 +193,93 @@
     var btn = document.getElementById('btn-settings');
     if (btn) btn.addEventListener('click', function () { if (DM.openSettings) DM.openSettings(); });
 
+    // 右下角按钮挂在 body 上（不在 .page 里），点击转给当前页
+    var fabRoot = document.getElementById('fab-root');
+    if (fabRoot) {
+      fabRoot.addEventListener('click', function (e) {
+        var el = e.target.closest('[data-act]');
+        if (!el) return;
+        var p = DM.page[current];
+        if (p && p.onFab) p.onFab(el.dataset.act);
+      });
+    }
+
     lastDay = U.todayStr();
     setInterval(tick, 60000);
 
+    // 窗口宽度变了：底栏那盏灯要重新对位；跨过 700px 还得重画（课程表手机端是另一套）
+    var wasNarrow = isNarrow();
+    function onResize() {
+      movePill(false);
+      var now = isNarrow();
+      if (now !== wasNarrow) {
+        wasNarrow = now;
+        renderCurrent();
+      }
+    }
+    window.addEventListener('resize', onResize);
+    window.addEventListener('orientationchange', function () { setTimeout(onResize, 120); });
+    document.addEventListener('visibilitychange', function () {
+      if (!document.hidden) movePill(false);
+    });
+    if (document.fonts && document.fonts.ready) {
+      document.fonts.ready.then(function () { movePill(false); });
+    }
+
     show(currentFromHash());
     if (!location.hash) history.replaceState(null, '', '#/home');
+
+    // 线上版第一次打开（本地没数据）：提醒一次可以把旧数据搬过来
+    var firstVisit = false;
+    if (DM.update && DM.update.isHosted() && !hasAnyData()) {
+      firstVisit = true;
+      DM.ui.banner('第一次在这个地址打开。旧数据搬过来：设置 → 导入', {
+        actionLabel: '去设置',
+        onAction: function () { if (DM.openSettings) DM.openSettings(); }
+      });
+    }
+
+    // 更新检查：晚一点问，问不到就当没这回事，绝不挡着打开
+    if (DM.update) {
+      setTimeout(function () { DM.update.check({ notify: !firstVisit }); }, 2200);
+    }
+
+    // 云同步：开了才跑，失败也不影响打开
+    if (DM.sync) {
+      setTimeout(function () { DM.sync.start(); }, 120);
+    }
+
+    // 免费站会塞一个「Powered by Netlify」角标，正好压住底栏，摘掉
+    stripBadge();
+    setTimeout(stripBadge, 600);
+    setTimeout(stripBadge, 2000);
+    try {
+      new MutationObserver(stripBadge).observe(document.body, { childList: true });
+    } catch (e) { /* 不支持就算了，有 CSS 兜着 */ }
+  }
+
+  /** 摘掉 Netlify 的「Powered by Netlify」角标（只认它那几个特征，不动正文） */
+  function stripBadge() {
+    var sel = '#nl-badge-frame, #nl-hud-frame, #netlify-badge, ' +
+      '[class*="netlify-badge"], iframe[src*="netlify.com"], script[src*="/.netlify/scripts/hud"]';
+    var nodes = document.querySelectorAll(sel);
+    for (var i = 0; i < nodes.length; i++) {
+      var n = nodes[i];
+      if (n.parentNode) n.parentNode.removeChild(n);
+    }
+  }
+
+  /** 这个地址下有没有自己的数据（用来判断是不是第一次来） */
+  function hasAnyData() {
+    try {
+      var f = DM.store.get('fitness') || {};
+      return DM.store.get('plans').length > 0 ||
+        (f.logs || []).length > 0 ||
+        DM.store.get('body').length > 0 ||
+        DM.store.get('ideas').length > 0;
+    } catch (e) {
+      return true;   // 读不出来就别提示，免得吓人
+    }
   }
 
   DM.go = go;
