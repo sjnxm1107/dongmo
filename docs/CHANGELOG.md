@@ -1,3 +1,24 @@
+## 1.17.10 — 2026-12-06
+
+### 修复（桌面端三个）
+
+- **点了桌面图标却开不出窗口 / 没反应**：单实例判断原来用 `FindWindowW(None, "冬墨")` 找窗口，结果匹配到了**资源管理器里同名的项目文件夹窗口**，于是每次启动都以为"已经开着了"，直接退出。
+  现在改成**命名互斥量**判断单实例，聚焦时再按「标题 + 进程名是不是 冬墨.exe」筛窗口。实测：已有实例时第二次启动会把它**从最小化还原并顶到前台**，且不会开出第二个窗口
+- **点任务栏图标唤不起/收不起**：窗口缺 `WS_MINIMIZEBOX / WS_MAXIMIZEBOX / WS_SYSMENU` 这三位，系统把它当成"不能最小化的窗口"。启动时补齐（样式从 `0x16080000` 变成 `0x160B0000`）
+- **最小化/最大化没有动画**：根因是窗口开了 `transparent=True`——那会把窗口变成"分层窗口"，DWM 不做缩放动画。改成普通窗口（圆角仍由 `SetWindowRgn` 裁），动画回来了
+
+### 说明（工程向，不进「更新说明」）
+
+- 单实例：`CreateMutexW("Local\\DongmoDesktopSingleInstance")`，必须用 `WinDLL(use_last_error=True)` + `ctypes.get_last_error()` 判断 183（直接调 `GetLastError` 会被 ctypes 自己的调用冲掉，永远读到 0）
+- 找自己窗口：`EnumWindows` + 标题等于「冬墨」+ `QueryFullProcessImageNameW` 结尾是 `冬墨.exe`（排除 explorer 的同名窗口）
+- 聚焦：`ShowWindow(SW_RESTORE)` → `AttachThreadInput` → `BringWindowToTop` → `SetForegroundWindow` → `SwitchToThisWindow`（最后这刀是兜底，实测确实需要）
+
+### 测试
+
+- 启动日志出现「窗口样式补齐（最小化/最大化/系统菜单）」
+- 最小化后再次启动：`IsIconic=False`（已还原）、前台窗口就是它、进程仍是一个实例
+
+---
 ## 1.17.8 — 2026-12-06
 
 ### 新增
