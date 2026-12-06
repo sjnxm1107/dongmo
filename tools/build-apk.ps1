@@ -153,8 +153,13 @@ if ($LASTEXITCODE -ne 0) { throw 'zipalign 失败' }
 # ---- 7. 签名 ----
 Write-Host '签名…'
 $signed = Join-Path $work 'signed.apk'
+# v1/v2/v3 全开：部分国产 ROM 的安装器只认 v1，纯 v2 包会报「安装包已损坏」。
+# --min-sdk-version 21 是为了让 apksigner 生成完整的 v1 签名（manifest 里的 minSdk 仍是 24）。
 & (Join-Path $bt 'apksigner.bat') sign --ks $ksLocal --ks-key-alias dongmo `
-  --ks-pass "pass:$pass" --key-pass "pass:$pass" --out $signed $aligned
+  --ks-pass "pass:$pass" --key-pass "pass:$pass" `
+  --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true `
+  --min-sdk-version 21 `
+  --out $signed $aligned
 if ($LASTEXITCODE -ne 0 -or -not (Test-Path $signed)) { throw 'apksigner 签名失败' }
 
 Write-Host '校验签名…'
