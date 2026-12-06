@@ -2,9 +2,9 @@
 $ErrorActionPreference = 'Continue'
 
 $repo = 'sjnxm1107/dongmo'
-$tag = 'v1.17.1'
-$title = '冬墨 v1.17.1 · 电脑单文件 + 安卓 apk'
-$bodyFile = Join-Path $env:TEMP 'dm-release-body.md'
+$tag = 'v1.17.2'
+$title = '冬墨 v1.17.2 · 手机选文件修复 + 设置按钮上移'
+$bodyFile = Join-Path $env:TEMP 'dm-release-body-172.md'
 $jsonFile = Join-Path $env:TEMP 'dm-release.json'
 $respFile = Join-Path $env:TEMP 'dm-release-resp.json'
 
@@ -29,9 +29,9 @@ Write-Host "Release id=$($rel.id)  $($rel.html_url)"
 $upload = ($rel.upload_url -replace '\{.*\}$','')
 
 $assets = @(
-  @{ name = 'dongmo-1.17.1-windows.exe'; path = 'D:\5_程序\5.4_自开发软件\冬墨\release\冬墨.exe'; type = 'application/octet-stream' },
-  @{ name = 'dongmo-1.17.1-android.apk'; path = 'D:\5_程序\5.4_自开发软件\冬墨\build\apk\冬墨-1.17.1.apk'; type = 'application/vnd.android.package-archive' },
-  @{ name = 'dongmo-1.17.1-web.zip';     path = 'D:\5_程序\5.4_自开发软件\冬墨\build\冬墨-1.17.1-web.zip'; type = 'application/zip' }
+  @{ name = 'dongmo-1.17.2-windows.exe'; path = 'D:\5_程序\5.4_自开发软件\冬墨\release\冬墨.exe'; type = 'application/octet-stream' },
+  @{ name = 'dongmo-1.17.2-android.apk'; path = 'D:\5_程序\5.4_自开发软件\冬墨\build\apk\冬墨-1.17.2.apk'; type = 'application/vnd.android.package-archive' },
+  @{ name = 'dongmo-1.17.2-web.zip';     path = 'D:\5_程序\5.4_自开发软件\冬墨\build\冬墨-1.17.2-web.zip'; type = 'application/zip' }
 )
 
 foreach ($a in $assets) {
