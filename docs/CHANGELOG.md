@@ -17,7 +17,8 @@
 - `css/shell.css` 里把 `#banner-root` 往下推 42px，否则首访提示条会盖住窗钮
 - 宿主在 `打包\桌面版\main.py`：静态服务 + 无边框窗口 + DWM 圆角 + `SetWindowRgn` 裁圆角 + 贴边缩放循环
 - 打包脚本 `tools\打包EXE.ps1`（PyInstaller `--onefile --noconsole`）
-- 原来那套 Neutralino 构建已删掉
+ - 原来那套 Neutralino 构建已删掉
+- 宿主显式指定了 WebView2 的存储目录 `%LOCALAPPDATA%\冬墨\WebView2`（之前交给 pywebview 自己挑，可能落在临时目录，重启会丢数据）
 
 ### 测试
 
