@@ -1,0 +1,213 @@
+/* 冬墨 · 桌面壳（只在 exe 里生效，网页版完全不受影响）
+ *
+ * 壳的样子：一条自绘标题栏（印章 + 名字 + 版本 + 三个窗钮），
+ * 整窗是圆角卡片，外圈一条细线；拖动靠 pywebview 的 drag region，
+ * 缩放靠贴边热区 + 宿主那边的鼠标跟随。
+ */
+
+.win { display: contents; }
+.chrome { display: none; }
+
+/* ---------------- 桌面壳 ---------------- */
+
+body.dm-desktop {
+  height: 100vh;
+  overflow: hidden;
+  background: transparent;   /* 圆角外面要能透出桌面 */
+}
+
+body.dm-desktop .win {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background-color: var(--bg);
+  background-image:
+    radial-gradient(52% 44% at 8% 0%, rgba(111, 140, 163, .30), transparent 66%),
+    radial-gradient(44% 38% at 96% 10%, rgba(168, 131, 74, .16), transparent 68%),
+    radial-gradient(58% 52% at 78% 100%, rgba(93, 127, 102, .18), transparent 68%);
+  background-repeat: no-repeat;
+}
+
+body.dm-desktop .app {
+  flex: 1 1 auto;
+  height: auto;
+  min-height: 0;
+}
+
+/* 最大化时去掉圆角和细线，铺满 */
+body.dm-maxed .win { border-color: transparent; border-radius: 0; }
+body.dm-maxed .chrome { border-bottom-color: var(--line); }
+
+/* ---------------- 标题栏 ---------------- */
+
+body.dm-desktop .chrome {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex: 0 0 auto;
+  height: 42px;
+  padding-left: 13px;
+  background: var(--glass, rgba(252, 250, 244, .5));
+  border-bottom: 1px solid var(--glass-line, var(--line));
+  -webkit-backdrop-filter: blur(14px) saturate(118%);
+  backdrop-filter: blur(14px) saturate(118%);
+  user-select: none;
+}
+
+.chrome__seal {
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
+  border-radius: 6px;
+  display: grid;
+  place-items: center;
+  background: var(--accent);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+  text-indent: -.5px;
+  box-shadow: 0 1px 2px rgba(47, 53, 66, .22), inset 0 1px 0 rgba(255, 255, 255, .25);
+}
+
+.chrome__name {
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: .14em;
+  color: var(--fg);
+  white-space: nowrap;
+}
+
+.chrome__ver {
+  font-family: var(--mono, ui-monospace, Consolas, monospace);
+  font-size: 9px;
+  line-height: 1.4;
+  color: var(--muted);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 0 4px;
+  white-space: nowrap;
+}
+
+.chrome__spacer { flex: 1 1 auto; }
+
+/* ---------------- 窗钮 ---------------- */
+
+.winbtns { display: flex; align-self: stretch; }
+
+.wbtn {
+  position: relative;
+  width: 44px;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  cursor: pointer;
+  background: transparent;
+  color: var(--muted);
+  display: grid;
+  place-items: center;
+  transition: color .13s ease;
+  -webkit-app-region: no-drag;
+}
+
+/* 悬停底色往内收 4px，免得碰到那圈细线看着像没裁干净 */
+.wbtn::before {
+  content: "";
+  position: absolute;
+  inset: 4px;
+  border-radius: 5px;
+  background: transparent;
+  transition: background .13s ease;
+  pointer-events: none;
+}
+
+.wbtn:hover { color: var(--fg); }
+.wbtn:hover::before { background: rgba(111, 140, 163, .16); }
+.wbtn:active::before { background: rgba(111, 140, 163, .26); }
+.wbtn--close:hover { color: #fff; }
+.wbtn--close:hover::before { background: #c0524a; }
+.wbtn--close:active::before { background: #a8413a; }
+
+.wbtn svg {
+  position: relative;
+  z-index: 1;
+  width: 11px;
+  height: 11px;
+  stroke: currentColor;
+  stroke-width: 1.1;
+  fill: none;
+}
+
+.wbtn__restore { display: none; }
+body.dm-maxed .wbtn--max .wbtn__restore { display: block; }
+body.dm-maxed .wbtn--max .wbtn__max { display: none; }
+
+/* 自己画的提示，别用系统 tooltip（会从窗口边冒出去） */
+.wbtn::after {
+  content: attr(data-tip);
+  position: absolute;
+  top: calc(100% - 3px);
+  right: 6px;
+  z-index: 3;
+  padding: 3px 7px;
+  border-radius: 5px;
+  white-space: nowrap;
+  background: var(--fg);
+  color: var(--bg);
+  font-size: 10.5px;
+  letter-spacing: .04em;
+  line-height: 1.4;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(-2px);
+  transition: opacity .14s ease, transform .14s ease;
+}
+
+.wbtn:hover::after { opacity: .92; transform: none; transition-delay: .5s; }
+body.dm-maxed .wbtn--max::after { content: "还原"; }
+
+/* ---------------- 贴边缩放热区 ---------------- */
+
+.rz { position: fixed; z-index: 90; display: none; }
+body.dm-desktop:not(.dm-maxed) .rz { display: block; }
+
+.rz--n { top: 0; left: 18px; right: 18px; height: 5px; cursor: n-resize; }
+.rz--s { bottom: 0; left: 18px; right: 18px; height: 5px; cursor: s-resize; }
+.rz--w { left: 0; top: 18px; bottom: 18px; width: 5px; cursor: w-resize; }
+.rz--e { right: 0; top: 18px; bottom: 18px; width: 5px; cursor: e-resize; }
+.rz--nw { top: 0; left: 0; width: 18px; height: 18px; cursor: nw-resize; }
+.rz--ne { top: 0; right: 0; width: 18px; height: 18px; cursor: ne-resize; }
+.rz--sw { bottom: 0; left: 0; width: 18px; height: 18px; cursor: sw-resize; }
+.rz--se { bottom: 0; right: 0; width: 20px; height: 20px; cursor: se-resize; }
+
+/* 右下角三条斜线，暗示这里能拽 */
+.grip {
+  position: fixed;
+  right: 6px;
+  bottom: 6px;
+  width: 10px;
+  height: 10px;
+  z-index: 91;
+  color: var(--muted);
+  opacity: .5;
+  pointer-events: none;
+  display: none;
+}
+
+body.dm-desktop:not(.dm-maxed) .grip { display: block; }
+.grip svg { width: 10px; height: 10px; stroke: currentColor; stroke-width: 1; fill: none; }
+
+@media (prefers-color-scheme: dark) {
+  body.dm-desktop .win {
+    background-image:
+      radial-gradient(52% 44% at 8% 0%, rgba(157, 182, 200, .16), transparent 66%),
+      radial-gradient(44% 38% at 96% 10%, rgba(212, 181, 120, .10), transparent 68%),
+      radial-gradient(58% 52% at 78% 100%, rgba(134, 171, 142, .12), transparent 68%);
+  }
+}
+
+/* 固定浮层（提示条）要让开标题栏，否则会盖在窗钮上 */
+body.dm-desktop #banner-root { top: 42px; }
