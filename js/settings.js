@@ -7,7 +7,7 @@
   var U = DM.util;
   var icon = function (n) { return DM.ui.icon(n); };
 
-  var VERSION = '1.17.5';
+  var VERSION = '1.17.6';
 
   function settings() { return DM.store.get('settings'); }
 
@@ -377,7 +377,7 @@
       '<div class="field">' +
       '<span class="field__label">版本</span>' +
       '<p class="modal__text" style="margin-bottom:8px">冬墨 v' + VERSION +
-      '（' + (DM.update && DM.update.isHosted() ? '线上版' : '本地版') +
+      '（' + (DM.shell && DM.shell.isDesktop && DM.shell.isDesktop() ? '桌面版' : (DM.update && DM.update.isHosted() ? '线上版' : '本地版')) +
       '）· 数据只存在这台电脑的浏览器里</p>' +
       '<div class="updrow">' +
       '<button class="btn btn--sm" type="button" data-act="check-update">检查更新</button>' +
