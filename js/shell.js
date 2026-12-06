@@ -60,6 +60,10 @@
       if (sel) return;                             // 正在选文字时不拖
       call('start_drag');
     });
+    chrome.addEventListener('dblclick', function (e) {
+      if (e.target.closest('.wbtn')) return;
+      call('toggle_max').then(function (state) { setMaxed(state === 'maximized'); });
+    });
   }
   function bindButtons() {
     var btns = document.querySelectorAll('[data-win]');
