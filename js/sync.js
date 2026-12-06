@@ -147,7 +147,15 @@
       if (!silent) DM.ui.toast('先填口令并打开同步');
       return Promise.resolve(false);
     }
-    return call('PUT', snapshot()).then(function (res) {
+    // 先拉一次、把云端有而本机没有的合进来，再整份推上去。
+    // 否则一台新设备（只有种子数据）一保存就把云端的身体数据之类全冲掉了。
+    return call('GET').then(function (res) {
+      if (res.status === 200 && res.json && res.json.data) {
+        try { DM.store.mergeData(res.json.data); } catch (e) { /* 合并不了就直接推 */ }
+      }
+    }).then(function () {
+      return call('PUT', snapshot());
+    }).then(function (res) {
       if (res.status === 200 && res.json && res.json.ok) {
         var c = cfg();
         c.lastAt = U.nowIso();

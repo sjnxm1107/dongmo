@@ -99,22 +99,24 @@ t('局域网模式不需要口令；云模式要 12 位', () => {
   eq(SY.ready(), false);
 });
 
-t('云模式推送带 Authorization，局域网不带', async () => {
+t('推送是「先 GET 合并、再 PUT」，局域网不带鉴权头', async () => {
   reset();
   SY.configure({ mode: 'lan', on: true, lanUrl: 'http://192.168.0.107:8899' });
   const ok1 = await SY.push(true);
   eq(ok1, true);
-  eq(calls.length, 1, '一次请求');
-  eq(calls[0].method, 'PUT');
-  eq(calls[0].url, 'http://192.168.0.107:8899/api/data');
-  eq(calls[0].headers.Authorization, undefined, '局域网不该带鉴权头');
+  eq(calls.length, 2, '先拉后推，两次请求');
+  eq(calls[0].method, 'GET', '第一次是 GET（把云端有的合进来）');
+  eq(calls[1].method, 'PUT');
+  eq(calls[1].url, 'http://192.168.0.107:8899/api/data');
+  eq(calls[1].headers.Authorization, undefined, '局域网不该带鉴权头');
 
   calls.length = 0;
   SY.configure({ mode: 'cloud', on: true, token: '0123456789abc' });
   await SY.push(true);
   eq(calls[0].url, CLOUD);
-  eq(calls[0].headers.Authorization, 'Bearer 0123456789abc');
-  const sent = JSON.parse(calls[0].body);
+  eq(calls[1].url, CLOUD);
+  eq(calls[1].headers.Authorization, 'Bearer 0123456789abc');
+  const sent = JSON.parse(calls[1].body);
   if (!sent.data || !Array.isArray(sent.data.plans)) throw new Error('推送内容里没有 data.plans');
 });
 
