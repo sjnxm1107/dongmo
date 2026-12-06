@@ -36,6 +36,12 @@
 
   function mode() { return cfg().mode === 'lan' ? 'lan' : 'cloud'; }
 
+  /** 是不是跑在 Android 的 App 里（那时 localhost 指的是手机自己，不能当默认值） */
+  function isAndroidApp() {
+    var ua = String((root.navigator && root.navigator.userAgent) || '');
+    return /Android/i.test(ua) && /^file:$/.test(String(root.location && root.location.protocol || ''));
+  }
+
   /** 局域网模式下的接口地址：优先用手填的，其次当前页面的同源地址，最后本机 8899 */
   function lanEndpoint() {
     var c = cfg();
@@ -43,7 +49,17 @@
     if (root.location && /^https?:$/.test(root.location.protocol)) {
       return root.location.origin + '/api/data';
     }
+    // 手机 App 里必须手填电脑的地址——填了 localhost 只会连到手机自己
+    if (isAndroidApp()) return '';
     return 'http://localhost:8899/api/data';
+  }
+
+  /** 只显示主机名和端口，方便在设置里一眼看出连的是哪儿 */
+  function endpointLabel() {
+    var ep = endpoint();
+    if (!ep) return '还没填地址';
+    var m = /^https?:\/\/([^/]+)/.exec(ep);
+    return m ? m[1] : ep;
   }
 
   function endpoint() { return mode() === 'lan' ? lanEndpoint() : ENDPOINT; }
@@ -68,8 +84,10 @@
   function statusText() {
     var c = cfg();
     if (c.mode === 'lan') {
-      if (!c.on) return '局域网：关着';
-      return '局域网：' + (c.lastAt
+      var label = endpointLabel();
+      if (!label || label === '还没填地址') return '局域网：还没填电脑地址';
+      if (!c.on) return '局域网：关着（' + label + '）';
+      return '局域网 ' + label + ' · ' + (c.lastAt
         ? '上次同步 ' + (U.fmtWhen ? U.fmtWhen(c.lastAt) : c.lastAt)
         : '还没同步过');
     }
@@ -107,6 +125,15 @@
     });
   }
 
+  /** 失败时把「连不上哪个地址、可能是什么原因」说清楚，别只丢一句 Failed to fetch */
+  function failText(e) {
+    var host = endpointLabel();
+    var msg = String((e && e.message) || e || '');
+    if (/Failed to fetch|NetworkError|Load failed|abort/i.test(msg)) {
+      return '连不上 ' + host + '。检查：电脑上开了「局域网同步」吗？手机和电脑在同一个 WiFi 吗？地址填对了吗？';
+    }
+    return '同步失败：' + msg;
+  }
   function snapshot() {
     var data = {};
     SECTIONS.forEach(function (k) { data[k] = DM.store.get(k); });
@@ -131,7 +158,7 @@
       }
       throw new Error((res.json && res.json.error) || ('HTTP ' + res.status));
     }).catch(function (e) {
-      if (!silent) DM.ui.toast('推送失败：' + ((e && e.message) || e));
+      if (!silent) DM.ui.toast(failText(e));
       return false;
     });
   }
@@ -239,7 +266,7 @@
       if (manual) DM.ui.toast('已是最新');
       return false;
     }).catch(function (e) {
-      if (manual) DM.ui.toast('拉取失败：' + ((e && e.message) || e));
+      if (manual) DM.ui.toast(failText(e));
       return false;
     });
   }
@@ -278,6 +305,7 @@
   DM.sync = {
     ENDPOINT: ENDPOINT,
     endpoint: endpoint,
+    endpointLabel: endpointLabel,
     mode: mode,
     ready: ready,
     configure: configure,

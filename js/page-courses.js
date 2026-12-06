@@ -13,6 +13,7 @@
   var host = null;
   var viewWeek = null;
   var viewDay = null;      // 手机端单日视图看的是星期几（1=周一）
+  var dayPinned = false;   // 用户手动点过某天：不再自动跟着「今天」走
 
   /** 周次选择器最多显示到第几周：至少 20，且要覆盖当前周和所有课程已经用到的周 */
   function weekLimit() {
@@ -77,6 +78,12 @@
       '</div></div>';
   }
 
+  /** 现在是不是「本周 + 今天那一天」——只有这种时候「今天」按钮才该灰掉 */
+  function atToday() {
+    if (viewWeek !== currentWeek()) return false;
+    if (!isNarrow()) return true;                       // 电脑端只看周
+    return viewDay === DM.logic.dayIndex(new Date());
+  }
   function tplWeekbar(w) {
     var dates = U.weekDates(settings().termStart, w);
     var a = dates[0], b = dates[6];
@@ -90,7 +97,7 @@
       '<button class="icon-btn" data-act="prev" type="button" aria-label="上一周">' + icon('left') + '</button>' +
       '<div class="weekbar__label"><b>第 ' + w + ' 周</b><span>' + range + '</span></div>' +
       '<button class="icon-btn" data-act="next" type="button" aria-label="下一周">' + icon('right') + '</button>' +
-      '<button class="btn btn--sm" data-act="today" type="button"' + (w === cur ? ' disabled' : '') + '>今天</button>' +
+      '<button class="btn btn--sm" data-act="today" type="button"' + (atToday() ? ' disabled' : '') + '>今天</button>' +
       (note ? '<span class="weekbar__note">' + note + '</span>' : '') +
       '</div>';
   }
@@ -168,7 +175,8 @@
   }
 
   function ensureDay() {
-    if (viewDay == null) viewDay = DM.logic.dayIndex(new Date());
+    // 没手动点过某天，就永远跟着「今天」走（跨天/重新进页面都对）
+    if (!dayPinned || viewDay == null) viewDay = DM.logic.dayIndex(new Date());
     if (viewDay < 1 || viewDay > 7) viewDay = 1;
   }
 
@@ -473,11 +481,11 @@
         if (a === 'import') { DM.sheetImport.open(); return; }
         if (a === 'prev') { viewWeek = U.clamp(viewWeek - 1, 1, 30); render(); return; }
         if (a === 'next') { viewWeek = U.clamp(viewWeek + 1, 1, 30); render(); return; }
-        if (a === 'today') { viewWeek = currentWeek(); render(); return; }
+        if (a === 'today') { viewWeek = currentWeek(); dayPinned = false; viewDay = DM.logic.dayIndex(new Date()); render(); return; }
       }
       // 手机端：点日期标签换一天
       var dayTab = e.target.closest('[data-day]');
-      if (dayTab) { viewDay = +dayTab.dataset.day; render(); return; }
+      if (dayTab) { dayPinned = true; viewDay = +dayTab.dataset.day; render(); return; }
 
       var cblk = e.target.closest('.course, .dcourse');
       if (cblk) {

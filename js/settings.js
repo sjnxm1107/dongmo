@@ -7,7 +7,7 @@
   var U = DM.util;
   var icon = function (n) { return DM.ui.icon(n); };
 
-  var VERSION = '1.17.2';
+  var VERSION = '1.17.3';
 
   function settings() { return DM.store.get('settings'); }
 
@@ -399,13 +399,18 @@
 
       if (act.indexOf('sync-') === 0) {
         if (!DM.sync) { DM.ui.toast('这个版本没有同步'); return; }
-        var st = box.querySelector('#sync-status');
-        var setSt = function (s) { if (st) st.textContent = s; };
+        var statusEl = box.querySelector('#sync-status');
+        var setSt = function (s) { if (statusEl) statusEl.textContent = s; };
 
         if (act === 'sync-use-lan' || act === 'sync-use-cloud') readSyncForm(box);
 
         if (act === 'sync-use-lan') {
           DM.sync.configure({ mode: 'lan', on: true });
+          if (!DM.sync.endpoint()) {
+            setSt(DM.sync.statusText());
+            DM.ui.toast('先填电脑的地址，例如 http://192.168.0.107:8899（电脑上双击 tools\\局域网同步.cmd 会印出来）');
+            return;
+          }
           setSt('局域网：连接中…');
           DM.sync.pull(true).then(function () { setSt(DM.sync.statusText()); });
           return;
