@@ -133,23 +133,37 @@
     } catch (e) { return 60; }
   }
 
-  /** 一组做完：报「第 X 组完成，现在休息」，倒计时到 0 再开下一组 */
+  /** 一组做完：报「第 X 组完成，现在休息」，按真实时间倒计时，到 0 开下一组 */
   function rest() {
     if (!st || st.paused) return;
     st.phase = 'rest';
-    st.count = restSeconds();
+    st.restTotal = restSeconds();
+    st.restEnd = Date.now() + st.restTotal * 1000;
+    st.count = st.restTotal;
     draw();
 
     var seq = [];
-    seq.push({ text: '第', gap: 350 });
-    seq.push({ text: cnNum(st.setDone), gap: 650 });
-    seq.push({ text: '组完成，现在休息', gap: 1400 });
+    seq.push({ text: '第', gap: 200 });
+    seq.push({ text: cnNum(st.setDone), gap: 200 });
+    seq.push({ text: '组完成，现在休息', gap: 300 });
     run(seq, 0, function () { tickRest(); });
   }
 
   function tickRest() {
     if (!st || st.paused) return;
-    if (st.count <= 0) {
+    var leftMs = st.restEnd - Date.now();
+    var left = Math.max(0, Math.ceil(leftMs / 1000));
+
+    if (left !== st.count) {
+      st.count = left;
+      // 剩 5 秒开始逐秒提示，播报按整秒触发，不拖慢倒计时
+      if (left > 0 && left <= 5 && DM.voice) {
+        DM.voice.playWord(left === 5 ? '还有五秒' : cnNum(left));
+      }
+      draw();
+    }
+
+    if (leftMs <= 0) {
       st.phase = 'work';
       st.count = 1;
       draw();
@@ -157,13 +171,7 @@
       timer = setTimeout(countUp, 900);
       return;
     }
-    if (st.count <= 5 && DM.voice) {
-      // 剩 5 秒先提示一句，再逐秒倒数
-      DM.voice.playWord(st.count === 5 ? '还有五秒' : cnNum(st.count));
-    }
-    draw();
-    st.count--;
-    timer = setTimeout(tickRest, 1000);
+    timer = setTimeout(tickRest, 200);
   }
 
   function countUp() {
@@ -184,7 +192,7 @@
       return;
     }
 
-    // 屏幕和语音必须是同一个数：之前先播再自增，错了一拍
+    // 屏幕和语音必须是同一个数
     draw();
     if (DM.voice) DM.voice.playWord(cnNum(st.count));
 
@@ -194,10 +202,26 @@
     // 刚做完一整组、后面还有组：进休息
     if (cur % reps === 0 && cur < total) {
       st.setDone = cur / reps;
-      timer = setTimeout(rest, per * 1000);
+      timer = setTimeout(rest, nextWait(cnNum(cur), per));
       return;
     }
-    timer = setTimeout(countUp, per * 1000);
+    timer = setTimeout(countUp, nextWait(cnNum(cur), per));
+  }
+
+  /** 下一步等多久：至少等这段音频播完，再按用户节奏留空 */
+  function nextWait(text, per) {
+    var len = 1.2;
+    try { if (DM.voice && DM.voice.lenOf) len = DM.voice.lenOf(text); } catch (e) { /* 用默认 */ }
+    var byVoice = Math.round(len * 1000) + 120;
+    var byUser = Math.max(1, per) * 1000;
+    return Math.max(byVoice, byUser);
+  }
+
+  /** 一步播完大概要多久：音频实际长度 + 一点停顿 */
+  function stepWait(step) {
+    var len = 1.2;
+    try { if (DM.voice && DM.voice.lenOf) len = DM.voice.lenOf(step.text); } catch (e) { /* 用默认 */ }
+    return Math.max(260, Math.round(len * 1000) + (step.gap || 200));
   }
 
   function settingsGap() {

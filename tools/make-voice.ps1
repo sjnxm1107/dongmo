@@ -108,6 +108,7 @@ try { $synth.SelectVoice($Voice) } catch {
 $synth.Rate = 3      # 默认语速念数字太拖，训练里要短促一点
 $synth.Volume = 100
 
+$lens = @{}
 $n = 0
 foreach ($w in $words) {
   $wav = Join-Path $tmp ($w.file + '.wav')
@@ -119,6 +120,15 @@ foreach ($w in $words) {
   & ffmpeg -y -hide_banner -loglevel error -i $wav -codec:a libmp3lame -b:a 32k -ac 1 -ar 22050 $mp3
   if (-not (Test-Path $mp3)) { throw ('合成失败：' + $w.text) }
   Remove-Item $wav -Force
+
+  # 记下每段多长：训练播报要按实际时长排，不能凭固定间隔
+  $dur = 0.0
+  $raw = & ffprobe -v error -show_entries format=duration -of csv=p=0 $mp3 2>$null
+  if ($raw -and [double]::TryParse(([string]$raw).Trim(), [ref]$dur) -and $dur -gt 0) {
+    $lens[$w.file] = $dur
+  } else {
+    $lens[$w.file] = 1.0
+  }
 
   $n++
   if ($n % 20 -eq 0) { Write-Host ("  已生成 " + $n + ' / ' + $words.Count) }
@@ -132,15 +142,26 @@ $pairs = $words | ForEach-Object {
   '  "' + $k + '": "' + $_.file + '"'
 }
 $body = $pairs -join ",`n"
+
+$lenPairs = $words | ForEach-Object {
+  $d = [Math]::Round([double]$lens[$_.file], 3)
+  '  "' + $_.file + '": ' + $d.ToString([Globalization.CultureInfo]::InvariantCulture)
+}
+$lenBody = $lenPairs -join ",`n"
+
 $js = @"
 /* 冬墨 · 播报音频对照表（tools\make-voice.ps1 生成，别手改）
  * 手机没有语音引擎时，页面靠这张表找 assets\voice\<文件名>.mp3 来播。
+ * VOICE_LEN 是每段多少秒——训练播报按它排时间，语音和屏幕才对得上。
  */
 (function (root) {
   'use strict';
   var DM = root.DM = root.DM || {};
   DM.VOICE_MAP = {
 $body
+  };
+  DM.VOICE_LEN = {
+$lenBody
   };
 })(typeof window !== 'undefined' ? window : globalThis);
 "@

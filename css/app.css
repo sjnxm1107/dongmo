@@ -2310,7 +2310,8 @@ body {
 .trainmask {
   position: fixed;
   inset: 0;
-  z-index: 120;
+  /* 必须低于弹层（.modal 是 61），否则「退出」的确认框会被它盖住 */
+  z-index: 45;
   display: none;
   flex-direction: column;
   background: var(--bg);

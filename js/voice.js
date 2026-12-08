@@ -76,6 +76,15 @@
     return '';
   }
 
+  /** 这个词的音频有多长（秒）；没有就按 1.2 估 */
+  function lenOf(text) {
+    var f = map()[String(text == null ? '' : text).trim()];
+    if (!f) return 1.2;
+    var L = root.DM && root.DM.VOICE_LEN;
+    var d = L && L[f];
+    return (typeof d === 'number' && d > 0) ? d : 1.2;
+  }
+
   /** 词库里有没有这个词（有就能用音频读出来） */
   function hasWord(text) {
     var k = String(text == null ? '' : text).trim();
@@ -165,6 +174,7 @@
     speak: speak,
     playWord: playWord,
     hasWord: hasWord,
+    lenOf: lenOf,
     stop: stop,
     hasNative: function () { return !!bridge(); }
   };
