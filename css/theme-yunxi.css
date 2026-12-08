@@ -1,0 +1,238 @@
+/* 冬墨 · 主题「云析」
+ *
+ * 照着 YunX-Desktop 那套 Material 3 的调子做的：近白底、浅灰大圆角卡片、
+ * 深蓝强调、窄侧栏、大留白，动效偏「轻」——按压扩散、切页轻微缩放淡入。
+ *
+ * 用法：<html data-theme="yunxi">。没这个属性就是默认的纸墨主题。
+ * 只覆盖变量和少量组件形态，不改页面结构。
+ */
+
+/* ---------------- 浅色 ---------------- */
+
+html[data-theme="yunxi"] {
+  --bg: #fafbfc;
+  --bg-soft: #eef1f4;
+  --fg: #14161a;
+  --fg-soft: #3c4048;
+  --muted: #6b7280;
+  --line: #e9ecf0;
+  --line-strong: #d8dde4;
+  --card: #f0f2f5;
+
+  --accent: #1f3a5f;
+  --accent-fg: #ffffff;
+  --accent-soft: #e2eaf4;
+
+  --ok: #2f7d5a;
+  --warn: #a86400;
+  --warn-bg: #fff4e2;
+  --danger: #b3261e;
+  --danger-bg: #fdeceb;
+  --sel: #e2e8f1;
+
+  --shadow: 0 1px 2px rgba(20, 22, 26, .04), 0 8px 24px rgba(20, 22, 26, .06);
+
+  --c1: #e3edf7; --c1-ink: #2d5f8b;
+  --c2: #ede7f6; --c2-ink: #5e4b8b;
+  --c3: #e8f5e9; --c3-ink: #2e6b3a;
+  --c4: #fff3e0; --c4-ink: #8a5a1e;
+  --c5: #fce4ec; --c5-ink: #8e3a53;
+  --c6: #e0f2f1; --c6-ink: #2c6e6a;
+  --c7: #f3e5f5; --c7-ink: #6a3d75;
+  --c8: #eceff1; --c8-ink: #44525e;
+
+  --r: 20px;
+  --r-sm: 14px;
+  --r-xs: 10px;
+}
+
+/* ---------------- 深色 ---------------- */
+
+@media (prefers-color-scheme: dark) {
+  html[data-theme="yunxi"] {
+    --bg: #101215;
+    --bg-soft: #191c21;
+    --fg: #e6e8eb;
+    --fg-soft: #c3c7cd;
+    --muted: #939aa4;
+    --line: #262a31;
+    --line-strong: #333944;
+    --card: #1a1d22;
+
+    --accent: #8fb4e3;
+    --accent-fg: #0f1216;
+    --accent-soft: #22303f;
+
+    --ok: #7fc39d;
+    --warn: #e0b062;
+    --warn-bg: #33270f;
+    --danger: #f0a39d;
+    --danger-bg: #3a1f1d;
+    --sel: #26313d;
+
+    --shadow: 0 1px 2px rgba(0, 0, 0, .4), 0 12px 32px rgba(0, 0, 0, .45);
+
+    --c1: #1b2a3a; --c1-ink: #8db6da;
+    --c2: #2a2338; --c2-ink: #b7a4d6;
+    --c3: #1d2f22; --c3-ink: #8fc79f;
+    --c4: #33270f; --c4-ink: #dfb878;
+    --c5: #35202a; --c5-ink: #e0a0b6;
+    --c6: #18302e; --c6-ink: #8fc9c3;
+    --c7: #2e1f33; --c7-ink: #c9a6d4;
+    --c8: #23282e; --c8-ink: #a9b4bf;
+  }
+}
+
+/* ---------------- 形态：更圆、更轻 ---------------- */
+
+/* 云析是纯色底，没有纸纹光晕 */
+html[data-theme="yunxi"] body {
+  background-image: none;
+  background-color: var(--bg);
+}
+
+/* 弹层用近白，比卡片亮一档，层次拉开 */
+html[data-theme="yunxi"] .modal,
+html[data-theme="yunxi"] .drawer {
+  background: var(--bg);
+  border-color: var(--line);
+}
+html[data-theme="yunxi"] .modal { border-radius: 24px; }
+html[data-theme="yunxi"] .drawer { border-radius: 24px 0 0 24px; }
+
+/* 大标题更粗更大，接近云析那种「一屏一个大标题」 */
+html[data-theme="yunxi"] .page__title { font-size: 28px; font-weight: 700; letter-spacing: -.01em; }
+html[data-theme="yunxi"] .hdate__day { font-weight: 700; }
+
+/* 提示条别用暖黄，换成中性灰蓝 */
+html[data-theme="yunxi"] .banner {
+  background: var(--bg-soft);
+  color: var(--fg-soft);
+  border-bottom-color: transparent;
+}
+
+html[data-theme="yunxi"] .btn {
+  border-radius: 12px;
+  border-color: transparent;
+  background: var(--bg-soft);
+  box-shadow: none;
+}
+html[data-theme="yunxi"] .btn:hover { background: var(--line); }
+html[data-theme="yunxi"] .btn--primary {
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--accent-fg);
+}
+html[data-theme="yunxi"] .btn--primary:hover { filter: brightness(1.1); background: var(--accent); }
+html[data-theme="yunxi"] .btn--sm { border-radius: 999px; }
+html[data-theme="yunxi"] .btn--ghost { background: transparent; }
+html[data-theme="yunxi"] .btn--ghost:hover { background: var(--bg-soft); }
+
+html[data-theme="yunxi"] .card {
+  border-color: transparent;
+  border-radius: var(--r);
+}
+
+html[data-theme="yunxi"] .input,
+html[data-theme="yunxi"] .select,
+html[data-theme="yunxi"] .textarea {
+  border-radius: var(--r-sm);
+  border-color: var(--line-strong);
+  background: var(--card);
+}
+
+html[data-theme="yunxi"] .nav__item { border-radius: 14px; padding: 10px 12px; }
+html[data-theme="yunxi"] .nav__item.is-active { background: var(--accent-soft); color: var(--fg); font-weight: 600; }
+html[data-theme="yunxi"] .nav__item.is-active::before { display: none; }
+
+html[data-theme="yunxi"] .tab { border-radius: 999px; }
+html[data-theme="yunxi"] .tab.is-active { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
+
+html[data-theme="yunxi"] .tag { border-radius: 999px; background: var(--bg-soft); border-color: transparent; }
+html[data-theme="yunxi"] .daytab { border-radius: 16px; }
+html[data-theme="yunxi"] .daytab.is-active { background: var(--accent); color: var(--accent-fg); }
+html[data-theme="yunxi"] .dcourse { border-radius: 18px; }
+html[data-theme="yunxi"] .hsum { border-radius: 18px; background: var(--bg-soft); border-color: transparent; }
+html[data-theme="yunxi"] .pricebar { border-radius: 18px; border-color: transparent; }
+
+/* ---------------- 动效：按压扩散 + 切页缩放 ---------------- */
+
+/* 按钮按下时从中心扩散一层淡色，像 Material 的 ripple */
+html[data-theme="yunxi"] .btn,
+html[data-theme="yunxi"] .nav__item,
+html[data-theme="yunxi"] .tab,
+html[data-theme="yunxi"] .daytab,
+html[data-theme="yunxi"] .hrow {
+  position: relative;
+  overflow: hidden;
+  -webkit-tap-highlight-color: transparent;
+}
+html[data-theme="yunxi"] .btn::after,
+html[data-theme="yunxi"] .nav__item::after,
+html[data-theme="yunxi"] .tab::after,
+html[data-theme="yunxi"] .daytab::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 8px;
+  height: 8px;
+  margin: -4px 0 0 -4px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0;
+  transform: scale(0);
+  pointer-events: none;
+  transition: transform .4s cubic-bezier(.2, .7, .3, 1), opacity .5s;
+}
+html[data-theme="yunxi"] .btn:active::after,
+html[data-theme="yunxi"] .nav__item:active::after,
+html[data-theme="yunxi"] .tab:active::after,
+html[data-theme="yunxi"] .daytab:active::after {
+  opacity: .14;
+  transform: scale(36);
+  transition: transform .12s ease-out, opacity .12s ease-out;
+}
+
+/* 按下微微缩小，比纯变色更有「手感」 */
+html[data-theme="yunxi"] .btn:active { transform: scale(.98); }
+
+/* 卡片在桌面上悬停时轻轻抬起 */
+@media (hover: hover) and (pointer: fine) {
+  html[data-theme="yunxi"] .card,
+  html[data-theme="yunxi"] .fit-card {
+    transition: transform .22s cubic-bezier(.2, .7, .3, 1), box-shadow .22s;
+  }
+  html[data-theme="yunxi"] .card:hover,
+  html[data-theme="yunxi"] .fit-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 2px 4px rgba(20, 22, 26, .05), 0 14px 34px rgba(20, 22, 26, .09);
+  }
+}
+
+/* 切页：淡入 + 轻微放大，比默认的上滑更「稳」 */
+html[data-theme="yunxi"] .page.page-in {
+  animation: yxPageIn .26s cubic-bezier(.2, .7, .3, 1) both;
+}
+@keyframes yxPageIn {
+  from { opacity: 0; transform: scale(.988); }
+  to { opacity: 1; transform: none; }
+}
+html[data-theme="yunxi"] .page.page-in.page-in-right { animation: yxPageIn .26s cubic-bezier(.2, .7, .3, 1) both; }
+html[data-theme="yunxi"] .page.page-in.page-in-left { animation: yxPageIn .26s cubic-bezier(.2, .7, .3, 1) both; }
+
+/* 弹层：从中间轻微放大出现 */
+html[data-theme="yunxi"] .modal,
+html[data-theme="yunxi"] .drawer {
+  transition: transform .22s cubic-bezier(.2, .7, .3, 1), opacity .22s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-theme="yunxi"] .btn::after,
+  html[data-theme="yunxi"] .nav__item::after,
+  html[data-theme="yunxi"] .card,
+  html[data-theme="yunxi"] .page.page-in {
+    transition: none;
+    animation: none;
+  }
+}

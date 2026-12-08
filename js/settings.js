@@ -7,7 +7,7 @@
   var U = DM.util;
   var icon = function (n) { return DM.ui.icon(n); };
 
-  var VERSION = '1.18.0';
+  var VERSION = '1.18.1';
 
   /** 1.18.0 → 11800000，和发版脚本、APK 的 versionCode 必须是同一个公式 */
   function versionCode(v) {
@@ -370,6 +370,16 @@
       '<p class="dim" id="sync-status" style="font-size:12.5px;margin-top:6px">' + syncStatus() + '</p>' +
       '</div>' +
       '<div class="field">' +
+      '<span class="field__label">外观</span>' +
+      '<div class="updrow">' +
+      '<button class="btn btn--sm" type="button" data-act="theme-paper">纸墨</button>' +
+      '<button class="btn btn--sm" type="button" data-act="theme-yunxi">云析</button>' +
+      '<span class="dim" id="theme-label" style="font-size:12.5px">当前：' +
+      (DM.currentTheme && DM.currentTheme() === 'yunxi' ? '云析' : '纸墨') + '</span>' +
+      '</div>' +
+      '<p class="dim" style="font-size:12px;margin-top:4px">云析：近白底、浅灰大圆角卡片、深蓝强调，按下会扩散一层淡色</p>' +
+      '</div>' +
+      '<div class="field">' +
       '<span class="field__label">版本</span>' +
       '<p class="modal__text" style="margin-bottom:8px">冬墨 v' + VERSION +
       '（' + (DM.shell && DM.shell.isDesktop && DM.shell.isDesktop() ? '桌面版' : (DM.update && DM.update.isHosted() ? '线上版' : '本地版')) +
@@ -426,6 +436,14 @@
           DM.ui.toast('云同步已关闭');
           return;
         }
+      }
+      if (act === 'theme-paper' || act === 'theme-yunxi') {
+        var tname = act === 'theme-yunxi' ? 'yunxi' : 'paper';
+        if (DM.applyTheme) DM.applyTheme(tname);
+        var tlbl = box.querySelector('#theme-label');
+        if (tlbl) tlbl.textContent = '当前：' + (tname === 'yunxi' ? '云析' : '纸墨');
+        DM.ui.toast(tname === 'yunxi' ? '已换成云析' : '已换回纸墨');
+        return;
       }
       if (act === 'export') { doExport(); return; }
       if (act === 'import-pick') { openImportPanel(); return; }

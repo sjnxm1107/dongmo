@@ -156,7 +156,29 @@
     return true;
   }
 
+  var THEME_KEY = 'dongmo:theme';
+
+  /** 换皮：现在只有「纸墨」（默认）和「云析」两套 */
+  function applyTheme(name) {
+    var t = name === 'yunxi' ? 'yunxi' : '';
+    try {
+      if (t) document.documentElement.setAttribute('data-theme', t);
+      else document.documentElement.removeAttribute('data-theme');
+    } catch (e) { /* 无所谓 */ }
+    try { localStorage.setItem(THEME_KEY, t); } catch (e) { /* 无所谓 */ }
+    return t || 'paper';
+  }
+
+  function currentTheme() {
+    try {
+      return document.documentElement.getAttribute('data-theme') === 'yunxi' ? 'yunxi' : 'paper';
+    } catch (e) { return 'paper'; }
+  }
+
   function boot() {
+    // 主题要在第一屏之前定下来，否则会闪一下
+    try { applyTheme(localStorage.getItem(THEME_KEY) || ''); } catch (e) { /* 忽略 */ }
+
     // 存储写失败时统一提示，不让数据静默丢掉
     var rawSave = DM.store.save;
     DM.store.save = function (name) {
@@ -296,6 +318,8 @@
   DM.go = go;
   DM.renderCurrent = renderCurrent;
   DM.PAGES = PAGES;
+  DM.applyTheme = applyTheme;
+  DM.currentTheme = currentTheme;
   DM._tick = tick;      // 供自检使用
 
   if (document.readyState === 'loading') {

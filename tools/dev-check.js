@@ -164,6 +164,19 @@ const SCRIPT = `(async function () {
   DM.ui.closeModal();
   await sleep(150);
 
+  // ---------- 主题 ----------
+  DM.applyTheme('yunxi');
+  await sleep(120);
+  ok('切到云析主题', document.documentElement.getAttribute('data-theme') === 'yunxi');
+  ok('云析背景是近白',
+     getComputedStyle(document.body).backgroundColor === 'rgb(250, 251, 252)',
+     getComputedStyle(document.body).backgroundColor);
+  ok('云析圆角更大',
+     getComputedStyle(document.documentElement).getPropertyValue('--r').trim() === '20px');
+  DM.applyTheme('paper');
+  await sleep(80);
+  ok('切回纸墨', !document.documentElement.getAttribute('data-theme'));
+
   // ---------- 价格条点击有说明 ----------
   DM.go('home');
   await sleep(200);
