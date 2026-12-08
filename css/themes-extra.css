@@ -51,6 +51,14 @@ html[data-theme="celadon"] {
     --danger-bg: #3a2422;
     --sel: #2b3a34;
     --shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 12px 34px rgba(0, 0, 0, .35);
+    --c1: #1b2f28; --c1-ink: #8fc0ab;
+    --c2: #2a2338; --c2-ink: #b7a4d6;
+    --c3: #1d2f22; --c3-ink: #8fc79f;
+    --c4: #33270f; --c4-ink: #dfb878;
+    --c5: #35202a; --c5-ink: #e0a0b6;
+    --c6: #18302e; --c6-ink: #8fc9c3;
+    --c7: #2e1f33; --c7-ink: #c9a6d4;
+    --c8: #23282e; --c8-ink: #a9b4bf;
   }
 }
 
@@ -77,6 +85,16 @@ html[data-theme="midnight"] {
   --shadow: 0 1px 2px rgba(0, 0, 0, .4), 0 12px 32px rgba(0, 0, 0, .5);
   --r: 16px;
   color-scheme: dark;
+
+  /* 课程八色也要跟着变深，否则浅底卡片配浅色字看不清 */
+  --c1: #1b2a3a; --c1-ink: #8db6da;
+  --c2: #2a2338; --c2-ink: #b7a4d6;
+  --c3: #1d2f22; --c3-ink: #8fc79f;
+  --c4: #33270f; --c4-ink: #dfb878;
+  --c5: #35202a; --c5-ink: #e0a0b6;
+  --c6: #18302e; --c6-ink: #8fc9c3;
+  --c7: #2e1f33; --c7-ink: #c9a6d4;
+  --c8: #23282e; --c8-ink: #a9b4bf;
 }
 
 /* 夜航不跟随系统：系统是浅色也保持暗 */
@@ -129,6 +147,14 @@ html[data-theme="amber"] {
     --danger-bg: #3a241f;
     --sel: #3c3020;
     --shadow: 0 1px 2px rgba(0, 0, 0, .35), 0 12px 34px rgba(0, 0, 0, .4);
+    --c1: #2a2114; --c1-ink: #d9a95e;
+    --c2: #2a2338; --c2-ink: #b7a4d6;
+    --c3: #1d2f22; --c3-ink: #a9c07f;
+    --c4: #33270f; --c4-ink: #dfb878;
+    --c5: #35202a; --c5-ink: #e0a0b6;
+    --c6: #18302e; --c6-ink: #8fc9c3;
+    --c7: #2e1f33; --c7-ink: #c9a6d4;
+    --c8: #23282e; --c8-ink: #a9b4bf;
   }
 }
 
