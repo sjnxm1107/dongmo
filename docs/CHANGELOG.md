@@ -1,3 +1,21 @@
+## 1.19.1 — 2026-12-08
+
+### 修复
+
+- **手机点「下载并安装」跳到腾讯云报 DownloadForbidden**：腾讯云 COS 默认域名不允许分发 APK（要备案过的自定义域名才行）。APK 改走 GitHub Release 直链，COS 只放网页和清单。
+
+### 说明（工程向，不进「更新说明」）
+
+- `publish.ps1` 调整顺序：先发 Release（挂 APK），再生成清单；`apk` 字段直接填 GitHub 下载直链。
+- `deploy-cos.py` 跳过 `.apk`，传上去也下不了，不浪费流量。
+- 网页/桌面更新仍走 COS，不受影响。
+
+### 测试
+
+- 清单里 `apk` 是 GitHub 地址，`update.js` 的 `absolute()` 对 http(s) 原样返回。
+
+---
+
 ## 1.19.0 — 2026-12-08
 
 ### 新增

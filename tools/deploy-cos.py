@@ -112,6 +112,10 @@ def main():
     count = 0
     for dirpath, _, files in os.walk(site):
         for name in files:
+            # 腾讯云 COS 默认域名不允许分发 APK（DownloadForbidden），
+            # APK 走 GitHub Release，这里跳过，省得传上去也下不了。
+            if name.lower().endswith('.apk'):
+                continue
             full = os.path.join(dirpath, name)
             key = os.path.relpath(full, site).replace('\\', '/')
             size = os.path.getsize(full)

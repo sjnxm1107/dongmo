@@ -167,25 +167,46 @@ function Get-VersionCode([string]$v) {
 $vcode = Get-VersionCode $version
 $isTest = ($version -match '(?i)beta|alpha|rc')
 
-# APK 一起发（build\apk 或 release 里有就带上）
+# APK 不放 COS：腾讯云默认域名不允许分发 APK（DownloadForbidden），
+# 一律走 GitHub Release 的直链，由 release.ps1 挂在附件里。
+$repo = 'sjnxm1107/dongmo'
 $apkName = "dongmo-$version.apk"
 $apkFile = $null
 foreach ($cand in @(
-  (Join-Path $root "build\apk\$apkName"),
   (Join-Path $root "build\apk\冬墨-$version.apk"),
+  (Join-Path $root "build\apk\$apkName"),
   (Join-Path $root "release\$apkName")
 )) {
   if (Test-Path $cand) { $apkFile = $cand; break }
 }
 $apkSize = 0
 $apkSha = $null
+$apkUrl = $null
 if ($apkFile) {
-  Copy-Item $apkFile (Join-Path $siteDir $apkName) -Force
-  $apkSize = (Get-Item (Join-Path $siteDir $apkName)).Length
-  $apkSha = (Get-FileHash (Join-Path $siteDir $apkName) -Algorithm SHA256).Hash.ToLower()
-  Step ("APK " + [Math]::Round($apkSize / 1MB, 1) + " MB")
+  $apkSize = (Get-Item $apkFile).Length
+  $apkSha = (Get-FileHash $apkFile -Algorithm SHA256).Hash.ToLower()
+  $apkUrl = "https://github.com/$repo/releases/download/v$version/$apkName"
+  Step ("APK " + [Math]::Round($apkSize / 1MB, 1) + " MB（下载走 GitHub Release）")
 } else {
   Step '这版没有 APK（只发网页/桌面）'
+}
+
+# 先把 Release 挂好，下面清单里的 APK 地址才有效
+if (-not $SkipDeploy) {
+  Step '打标签、发 GitHub Release…'
+  try {
+    $relScript = Join-Path $PSScriptRoot 'release.ps1'
+    if (Test-Path $relScript) {
+      $relOut = Join-Path $build 'release.log'
+      $rp = Start-Process powershell -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass',
+              '-File', $relScript, '-Version', $version) -Wait -NoNewWindow -PassThru `
+            -RedirectStandardOutput $relOut -RedirectStandardError ($relOut + '.err')
+      if (Test-Path $relOut) { Get-Content $relOut -Encoding UTF8 -Tail 6 | ForEach-Object { Step $_ } }
+      if ($rp.ExitCode -ne 0) { Step 'Release 那步没成（APK 地址可能暂时 404）' }
+    }
+  } catch {
+    Step 'Release 那步出错（APK 地址可能暂时 404）'
+  }
 }
 
 $entry = [ordered]@{
@@ -196,7 +217,7 @@ $entry = [ordered]@{
   web                    = 'dongmo-latest.zip'
   webSize                = (Get-Item $appZip).Length
   webSha256              = (Get-FileHash $appZip -Algorithm SHA256).Hash.ToLower()
-  apk                    = $(if ($apkFile) { $apkName } else { $null })
+  apk                    = $apkUrl
   apkSize                = $apkSize
   apkSha256              = $apkSha
   forceInstallLessVersion = $ForceBelow
@@ -298,27 +319,6 @@ $ps1 = Get-Content (Join-Path $root 'launcher\tools\update.ps1') -Raw -Encoding 
 [System.IO.File]::WriteAllText((Join-Path $toolsDir 'update.ps1'), $ps1, (New-Object System.Text.UTF8Encoding($true)))
 
 Step ("本地副本已同步到 v$version：" + $RuntimeDir)
-
-# ---------- 5. 打标签 / 发 GitHub Release ----------
-
-if (-not $SkipDeploy) {
-  Step '打标签、发 GitHub Release…'
-  try {
-    $relScript = Join-Path $PSScriptRoot 'release.ps1'
-    if (Test-Path $relScript) {
-      # 用 Start-Process 重定向：release.ps1 里 git 会往 stderr 写东西，
-      # 直接 & 调用在 $ErrorActionPreference='Stop' 下会被当成异常打断。
-      $relOut = Join-Path $build 'release.log'
-      $rp = Start-Process powershell -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass',
-              '-File', $relScript, '-Version', $version) -Wait -NoNewWindow -PassThru `
-            -RedirectStandardOutput $relOut -RedirectStandardError ($relOut + '.err')
-      if (Test-Path $relOut) { Get-Content $relOut -Encoding UTF8 -Tail 6 | ForEach-Object { Step $_ } }
-      if ($rp.ExitCode -ne 0) { Step 'Release 那步没成（不影响已经发出去的版本）' }
-    }
-  } catch {
-    Step 'Release 那步出错（不影响已经发出去的版本）'
-  }
-}
 
 Write-Host ''
 Write-Host "站点：https://dongmo-1554228611.cos-website.ap-guangzhou.myqcloud.com" -ForegroundColor Green
