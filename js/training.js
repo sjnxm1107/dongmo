@@ -55,46 +55,127 @@
     return mask;
   }
 
+  // 建好之后只更新数值，SVG 的过渡动画才有效果
+  var DOM = null;
+
+  function buildDom() {
+    mask.innerHTML =
+      '<div class="trainmask__top">' +
+      '<span class="trainmask__tag">训练中</span>' +
+      '<span class="trainmask__plan">今日 <b class="js-plan">0%</b></span>' +
+      '<button class="trainmask__quit" type="button" data-tr="quit">退出</button>' +
+      '</div>' +
+      '<div class="trainmask__body">' +
+      '<div class="trainmask__name js-name"></div>' +
+      '<div class="trainmask__ringwrap">' +
+      '<svg class="ring" viewBox="0 0 260 260" aria-hidden="true">' +
+      '<circle class="ring__track" cx="130" cy="130" r="112"></circle>' +
+      '<circle class="ring__bar ring__bar--act js-ring-act" cx="130" cy="130" r="112"></circle>' +
+      '<circle class="ring__track" cx="130" cy="130" r="92"></circle>' +
+      '<circle class="ring__bar ring__bar--set js-ring-set" cx="130" cy="130" r="92"></circle>' +
+      '</svg>' +
+      '<div class="ring__mid">' +
+      '<span class="ring__num js-num">5</span>' +
+      '<span class="ring__sub js-sub">准备</span>' +
+      '</div>' +
+      '</div>' +
+      '<div class="trainmask__idx js-idx"></div>' +
+      '<div class="trainmask__next js-next"></div>' +
+      '</div>' +
+      '<div class="trainmask__foot">' +
+      '<button class="trainmask__pause js-pause" type="button" data-tr="pause">暂停</button>' +
+      '<div class="trainmask__row">' +
+      '<button class="trainmask__btn" type="button" data-tr="skip">跳过这个</button>' +
+      '<button class="trainmask__btn trainmask__btn--primary" type="button" data-tr="finish">结束训练</button>' +
+      '</div>' +
+      '</div>';
+
+    DOM = {
+      plan: mask.querySelector('.js-plan'),
+      name: mask.querySelector('.js-name'),
+      act: mask.querySelector('.js-ring-act'),
+      set: mask.querySelector('.js-ring-set'),
+      num: mask.querySelector('.js-num'),
+      sub: mask.querySelector('.js-sub'),
+      idx: mask.querySelector('.js-idx'),
+      next: mask.querySelector('.js-next'),
+      pause: mask.querySelector('.js-pause'),
+      lastNum: '',
+      actLen: 2 * Math.PI * 112,
+      setLen: 2 * Math.PI * 92
+    };
+  }
+
+  function setArc(el, len, p) {
+    if (!el) return;
+    p = Math.max(0, Math.min(1, p));
+    el.style.strokeDasharray = len;
+    el.style.strokeDashoffset = len * (1 - p);
+  }
+
   function draw() {
     if (!st) return;
     var e = st.exercises[st.idx];
     if (!e) return;
+    if (!DOM) buildDom();
 
-    var total = st.idx + 1;
     var sets = Math.max(1, Number(e.sets) || 3);
     var reps = parseInt(e.reps, 10) || 10;
-    var perSet = sets * reps;
+    var total = sets * reps;
 
-    var sub;
-    if (st.phase === 'intro') sub = '准备';
-    else if (st.phase === 'done') sub = '这组练完了';
-    else if (st.phase === 'rest') sub = '休息中 · 第 ' + (st.setDone || 1) + ' 组完了';
-    else {
-      var setNo = Math.min(sets, Math.floor(st.count / reps) + 1);
-      var inSet = (st.count % reps) || reps;
+    var sub, num;
+    if (st.phase === 'intro') {
+      sub = '准备';
+      num = st.count;
+    } else if (st.phase === 'rest') {
+      sub = '休息 · 第 ' + (st.setDone || 1) + ' 组完了';
+      num = st.count;
+    } else if (st.phase === 'done') {
+      sub = '这个动作练完了';
+      num = '✓';
+    } else {
+      var setNo = Math.min(sets, Math.floor((st.count - 1) / reps) + 1);
+      var inSet = ((st.count - 1) % reps) + 1;
       sub = '第 ' + setNo + ' 组 · 第 ' + inSet + ' 下';
+      num = st.count;
     }
 
-    var pct = Math.min(100, Math.round((st.doneCount) / Math.max(1, st.totalCount) * 100));
+    var actPct, setPct;
+    if (st.phase === 'intro') {
+      actPct = 0; setPct = 0;
+    } else if (st.phase === 'rest') {
+      actPct = ((st.setDone || 1) * reps) / total;
+      setPct = 1;
+    } else if (st.phase === 'done') {
+      actPct = 1; setPct = 1;
+    } else {
+      actPct = (st.count - 1) / total;
+      setPct = ((st.count - 1) % reps) / reps;
+    }
 
-    mask.innerHTML =
-      '<div class="trainmask__top">' +
-      '<span class="trainmask__tag">训练中</span>' +
-      '<span class="trainmask__pct">' + pct + '%</span>' +
-      '<button class="trainmask__quit" type="button" data-tr="quit">退出</button>' +
-      '</div>' +
-      '<div class="trainmask__body">' +
-      '<div class="trainmask__idx">第 ' + total + ' / ' + st.exercises.length + ' 个动作</div>' +
-      '<div class="trainmask__name">' + U.esc(e.name) + '</div>' +
-      '<div class="trainmask__meta">' + sets + ' 组 × ' + reps + ' 次</div>' +
-      '<div class="trainmask__count">' + (st.count || (st.phase === 'intro' ? 5 : '—')) + '</div>' +
-      '<div class="trainmask__sub">' + sub + '</div>' +
-      '</div>' +
-      '<div class="trainmask__foot">' +
-      '<button class="btn" type="button" data-tr="pause">' + (st.paused ? '继续' : '暂停') + '</button>' +
-      '<button class="btn" type="button" data-tr="skip">跳过这个</button>' +
-      '<button class="btn btn--primary" type="button" data-tr="finish">结束训练</button>' +
-      '</div>';
+    var planPct = (st.doneCount + (st.phase === 'work' ? st.count - 1 : 0)) /
+      Math.max(1, st.totalCount) * 100;
+
+    DOM.name.textContent = e.name;
+    DOM.sub.textContent = sub;
+    DOM.idx.textContent = '第 ' + (st.idx + 1) + ' / ' + st.exercises.length +
+      ' 个动作 · ' + sets + ' 组 × ' + reps + ' 次';
+    var nx = st.exercises[st.idx + 1];
+    DOM.next.textContent = nx ? ('下一个动作：' + nx.name) :
+      (st.exercises.length > 1 ? '最后一个动作' : '');
+    DOM.plan.textContent = Math.min(100, Math.max(0, Math.round(planPct))) + '%';
+    DOM.pause.textContent = st.paused ? '继续' : '暂停';
+
+    if (DOM.lastNum !== String(num)) {
+      DOM.lastNum = String(num);
+      DOM.num.textContent = num;
+      DOM.num.classList.remove('is-pop');
+      void DOM.num.offsetWidth;
+      DOM.num.classList.add('is-pop');
+    }
+
+    setArc(DOM.act, DOM.actLen, actPct);
+    setArc(DOM.set, DOM.setLen, setPct);
   }
 
   /* ---------------- 流程 ---------------- */
@@ -306,6 +387,7 @@
       mask.classList.remove('is-on');
       mask.innerHTML = '';
     }
+    DOM = null;
     document.body.classList.remove('is-training');
     st = null;
   }
