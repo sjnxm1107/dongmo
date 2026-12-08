@@ -7,7 +7,7 @@
   var U = DM.util;
   var icon = function (n) { return DM.ui.icon(n); };
 
-  var VERSION = '1.20.1';
+  var VERSION = '1.20.2';
 
   /** 1.18.0 → 11800000，和发版脚本、APK 的 versionCode 必须是同一个公式 */
   function versionCode(v) {
@@ -393,6 +393,12 @@
       '<p class="dim" style="font-size:12px;margin-top:4px">训练播报时，多久数一个数（动作里单独设了以动作为准）</p>' +
       '</div>' +
       '<div class="field">' +
+      '<label class="field__label" for="s-rest">组间休息（秒）</label>' +
+      '<input class="input" type="number" id="s-rest" min="0" max="600" value="' +
+      U.esc(String(st.restSec == null ? 60 : st.restSec)) + '">' +
+      '<p class="dim" style="font-size:12px;margin-top:4px">每做完一组歇多久，0 表示不歇；剩 5 秒会提示，再报数开始下一组</p>' +
+      '</div>' +
+      '<div class="field">' +
       '<span class="field__label">节次时间</span>' + slotInputs() +
       '</div>' +
       '<div class="field">' +
@@ -537,6 +543,12 @@
 
       var gap = parseInt(box.querySelector('#s-gap').value, 10);
       if (isFinite(gap) && gap >= 1 && gap <= 20) st.speakGap = gap;
+
+      var restIn = box.querySelector('#s-rest');
+      if (restIn) {
+        var restSec = parseInt(restIn.value, 10);
+        if (isFinite(restSec) && restSec >= 0 && restSec <= 600) st.restSec = restSec;
+      }
 
       readSyncForm(box);
       DM.store.save('settings');

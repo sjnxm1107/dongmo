@@ -64,6 +64,9 @@ $fixed = @(
   @('休息', 's_rest'),
   @('五秒后开始', 's_five'),
   @('组', 's_set'),
+  @('第', 's_di'),
+  @('组完成，现在休息', 's_setrest'),
+  @('还有五秒', 's_fiveleft'),
   @('个', 's_rep')
 )
 foreach ($f in $fixed) {
