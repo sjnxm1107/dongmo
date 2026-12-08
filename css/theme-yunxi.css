@@ -44,6 +44,13 @@ html[data-theme="yunxi"] {
   --r: 20px;
   --r-sm: 14px;
   --r-xs: 10px;
+
+  /* 毛玻璃层也换成这套的中性色，否则卡片会发白 */
+  --glass: rgba(240, 242, 245, .82);
+  --glass-strong: rgba(250, 251, 252, .94);
+  --glass-line: rgba(255, 255, 255, .7);
+  --glass-pill: rgba(31, 58, 95, .12);
+  --glass-shadow: 0 1px 2px rgba(20, 22, 26, .04), 0 8px 24px rgba(20, 22, 26, .06);
 }
 
 /* ---------------- 深色 ---------------- */
@@ -80,6 +87,12 @@ html[data-theme="yunxi"] {
     --c6: #18302e; --c6-ink: #8fc9c3;
     --c7: #2e1f33; --c7-ink: #c9a6d4;
     --c8: #23282e; --c8-ink: #a9b4bf;
+
+    --glass: rgba(26, 29, 34, .82);
+    --glass-strong: rgba(16, 18, 21, .94);
+    --glass-line: rgba(255, 255, 255, .08);
+    --glass-pill: rgba(143, 180, 227, .16);
+    --glass-shadow: 0 1px 2px rgba(0, 0, 0, .4), 0 12px 32px rgba(0, 0, 0, .45);
   }
 }
 

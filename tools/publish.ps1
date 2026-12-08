@@ -312,7 +312,7 @@ if (-not $SkipDeploy) {
       $rp = Start-Process powershell -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass',
               '-File', $relScript, '-Version', $version) -Wait -NoNewWindow -PassThru `
             -RedirectStandardOutput $relOut -RedirectStandardError ($relOut + '.err')
-      if (Test-Path $relOut) { Get-Content $relOut -Tail 6 | ForEach-Object { Step $_ } }
+      if (Test-Path $relOut) { Get-Content $relOut -Encoding UTF8 -Tail 6 | ForEach-Object { Step $_ } }
       if ($rp.ExitCode -ne 0) { Step 'Release 那步没成（不影响已经发出去的版本）' }
     }
   } catch {

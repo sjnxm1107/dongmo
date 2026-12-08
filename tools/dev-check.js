@@ -172,6 +172,16 @@ const SCRIPT = `(async function () {
   ok('同步设置里已经没有局域网', modalText.indexOf('局域网') < 0);
   ok('有「保存并开启」', !!document.querySelector('[data-act="sync-save"]'));
   ok('有「立即同步」', !!document.querySelector('[data-act="sync-now"]'));
+  var themeBtn = document.querySelector('[data-act="open-themes"]');
+  ok('设置里有「选择主题」', !!themeBtn);
+  if (themeBtn) {
+    themeBtn.click();
+    await sleep(260);
+    var cards = document.querySelectorAll('.themecard');
+    ok('主题列表 5 套', cards.length === 5, String(cards.length));
+    DM.ui.closeModal();
+    await sleep(160);
+  }
   DM.ui.closeModal();
   await sleep(150);
 

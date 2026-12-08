@@ -1,0 +1,187 @@
+/* 冬墨 · 另外三套主题
+ *
+ * 青瓷：淡青瓷底、青灰强调，温润
+ * 夜航：恒深色，冷蓝强调（不管系统深浅都是暗的）
+ * 暖阳：米黄暖底、琥珀强调
+ *
+ * 和 theme-yunxi.css 一样，只覆盖变量，页面结构不动。
+ */
+
+/* ---------------- 青瓷 ---------------- */
+
+html[data-theme="celadon"] {
+  --bg: #eef3f0;
+  --bg-soft: #e2ebe6;
+  --fg: #22322b;
+  --fg-soft: #3d4f46;
+  --muted: #5f7269;
+  --line: #dbe6e0;
+  --line-strong: #c8d8d0;
+  --card: #f8fbf9;
+  --accent: #4f7d6a;
+  --accent-fg: #f7fbf9;
+  --accent-soft: #d9e8e1;
+  --ok: #4f7d6a;
+  --warn: #9a7b3c;
+  --warn-bg: #f5eeda;
+  --danger: #a05b57;
+  --danger-bg: #f6e8e4;
+  --sel: #dce8e2;
+  --shadow: 0 1px 2px rgba(34, 50, 43, .04), 0 6px 16px rgba(34, 50, 43, .05);
+  --r: 16px;
+}
+
+@media (prefers-color-scheme: dark) {
+  html[data-theme="celadon"] {
+    --bg: #16201c;
+    --bg-soft: #1d2a25;
+    --fg: #dfe8e3;
+    --fg-soft: #b9c8c1;
+    --muted: #8fa39b;
+    --line: #263530;
+    --line-strong: #35473f;
+    --card: #1d2a25;
+    --accent: #8fc0ab;
+    --accent-fg: #10201a;
+    --accent-soft: #263c33;
+    --ok: #8fc0ab;
+    --warn: #d8b878;
+    --warn-bg: #332a17;
+    --danger: #d99a94;
+    --danger-bg: #3a2422;
+    --sel: #2b3a34;
+    --shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 12px 34px rgba(0, 0, 0, .35);
+  }
+}
+
+/* ---------------- 夜航（恒深色） ---------------- */
+
+html[data-theme="midnight"] {
+  --bg: #12161f;
+  --bg-soft: #1a202b;
+  --fg: #e3e9f2;
+  --fg-soft: #c2cbd9;
+  --muted: #8a94a6;
+  --line: #262e3d;
+  --line-strong: #33405a;
+  --card: #1a202b;
+  --accent: #7aa2d6;
+  --accent-fg: #0f1420;
+  --accent-soft: #22304a;
+  --ok: #7fc3a5;
+  --warn: #d9b373;
+  --warn-bg: #2c2416;
+  --danger: #e5948f;
+  --danger-bg: #33201f;
+  --sel: #26314a;
+  --shadow: 0 1px 2px rgba(0, 0, 0, .4), 0 12px 32px rgba(0, 0, 0, .5);
+  --r: 16px;
+  color-scheme: dark;
+}
+
+/* 夜航不跟随系统：系统是浅色也保持暗 */
+html[data-theme="midnight"] .modal,
+html[data-theme="midnight"] .drawer { background: var(--card); }
+
+html[data-theme="midnight"] .nav__item.is-active { background: var(--accent-soft); }
+
+/* ---------------- 暖阳 ---------------- */
+
+html[data-theme="amber"] {
+  --bg: #f7f1e3;
+  --bg-soft: #efe6d2;
+  --fg: #3a2f22;
+  --fg-soft: #574838;
+  --muted: #7a6a55;
+  --line: #eadfc9;
+  --line-strong: #ddcdb2;
+  --card: #fffaf0;
+  --accent: #a5702a;
+  --accent-fg: #fffdf8;
+  --accent-soft: #f3e4c9;
+  --ok: #6b7f45;
+  --warn: #a5702a;
+  --warn-bg: #f7ead0;
+  --danger: #a5563f;
+  --danger-bg: #f8e8e0;
+  --sel: #efe2c8;
+  --shadow: 0 1px 2px rgba(58, 47, 34, .05), 0 6px 16px rgba(58, 47, 34, .06);
+  --r: 16px;
+}
+
+@media (prefers-color-scheme: dark) {
+  html[data-theme="amber"] {
+    --bg: #241d14;
+    --bg-soft: #2e251a;
+    --fg: #f0e7d8;
+    --fg-soft: #d6c9b4;
+    --muted: #a89a84;
+    --line: #3a3024;
+    --line-strong: #4d4030;
+    --card: #2e251a;
+    --accent: #d9a95e;
+    --accent-fg: #1f170c;
+    --accent-soft: #3c3020;
+    --ok: #a9c07f;
+    --warn: #d9a95e;
+    --warn-bg: #3a2e18;
+    --danger: #e0a292;
+    --danger-bg: #3a241f;
+    --sel: #3c3020;
+    --shadow: 0 1px 2px rgba(0, 0, 0, .35), 0 12px 34px rgba(0, 0, 0, .4);
+  }
+}
+
+/* ---------------- 非纸墨主题：毛玻璃层换成各自的实色 ----------------
+   不覆盖 --glass 的话，卡片会沿用纸墨那层半透明白，深色主题下直接发白。
+*/
+
+html[data-theme="celadon"] {
+  --glass: rgba(248, 251, 249, .82);
+  --glass-strong: rgba(248, 251, 249, .94);
+  --glass-line: rgba(255, 255, 255, .7);
+  --glass-pill: rgba(79, 125, 106, .14);
+  --glass-shadow: 0 1px 2px rgba(34, 50, 43, .04), 0 6px 16px rgba(34, 50, 43, .05);
+}
+@media (prefers-color-scheme: dark) {
+  html[data-theme="celadon"] {
+    --glass: rgba(29, 42, 37, .82);
+    --glass-strong: rgba(22, 32, 28, .94);
+    --glass-line: rgba(255, 255, 255, .07);
+    --glass-pill: rgba(143, 192, 171, .16);
+    --glass-shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 12px 34px rgba(0, 0, 0, .35);
+  }
+}
+
+html[data-theme="midnight"] {
+  --glass: rgba(26, 32, 43, .82);
+  --glass-strong: rgba(18, 22, 31, .94);
+  --glass-line: rgba(255, 255, 255, .06);
+  --glass-pill: rgba(122, 162, 214, .18);
+  --glass-shadow: 0 1px 2px rgba(0, 0, 0, .4), 0 12px 32px rgba(0, 0, 0, .5);
+}
+
+html[data-theme="amber"] {
+  --glass: rgba(255, 250, 240, .82);
+  --glass-strong: rgba(255, 250, 240, .94);
+  --glass-line: rgba(255, 255, 255, .7);
+  --glass-pill: rgba(165, 112, 42, .14);
+  --glass-shadow: 0 1px 2px rgba(58, 47, 34, .05), 0 6px 16px rgba(58, 47, 34, .06);
+}
+@media (prefers-color-scheme: dark) {
+  html[data-theme="amber"] {
+    --glass: rgba(46, 37, 26, .82);
+    --glass-strong: rgba(36, 29, 20, .94);
+    --glass-line: rgba(255, 255, 255, .07);
+    --glass-pill: rgba(217, 169, 94, .16);
+    --glass-shadow: 0 1px 2px rgba(0, 0, 0, .35), 0 12px 34px rgba(0, 0, 0, .4);
+  }
+}
+
+/* 这几套不要纸纹光晕，纯色底更干净 */
+html[data-theme="celadon"] body,
+html[data-theme="midnight"] body,
+html[data-theme="amber"] body {
+  background-image: none;
+  background-color: var(--bg);
+}

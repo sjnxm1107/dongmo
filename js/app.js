@@ -157,10 +157,11 @@
   }
 
   var THEME_KEY = 'dongmo:theme';
+  var THEMES = ['paper', 'yunxi', 'celadon', 'midnight', 'amber'];
 
-  /** 换皮：现在只有「纸墨」（默认）和「云析」两套 */
+  /** 换皮：纸墨是默认，其余四套在 css 里覆盖变量 */
   function applyTheme(name) {
-    var t = name === 'yunxi' ? 'yunxi' : '';
+    var t = (THEMES.indexOf(name) >= 0 && name !== 'paper') ? name : '';
     try {
       if (t) document.documentElement.setAttribute('data-theme', t);
       else document.documentElement.removeAttribute('data-theme');
@@ -171,7 +172,8 @@
 
   function currentTheme() {
     try {
-      return document.documentElement.getAttribute('data-theme') === 'yunxi' ? 'yunxi' : 'paper';
+      var v = document.documentElement.getAttribute('data-theme');
+      return THEMES.indexOf(v) >= 0 ? v : 'paper';
     } catch (e) { return 'paper'; }
   }
 

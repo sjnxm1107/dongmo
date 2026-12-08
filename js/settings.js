@@ -7,7 +7,7 @@
   var U = DM.util;
   var icon = function (n) { return DM.ui.icon(n); };
 
-  var VERSION = '1.18.3';
+  var VERSION = '1.19.0';
 
   /** 1.18.0 → 11800000，和发版脚本、APK 的 versionCode 必须是同一个公式 */
   function versionCode(v) {
@@ -309,6 +309,57 @@
     if (token) DM.sync.configure({ token: token });
     return token;
   }
+  /* ---------------- 主题 ---------------- */
+
+  var THEME_LIST = [
+    { key: 'paper', name: '纸墨', desc: '暖白纸感，默认', colors: ['#f4f1e8', '#6f8ca3', '#faf8f1'] },
+    { key: 'yunxi', name: '云析', desc: '近白底、浅灰大圆角、深蓝', colors: ['#fafbfc', '#1f3a5f', '#f0f2f5'] },
+    { key: 'celadon', name: '青瓷', desc: '淡青瓷底、青灰强调', colors: ['#eef3f0', '#4f7d6a', '#f8fbf9'] },
+    { key: 'midnight', name: '夜航', desc: '深蓝夜、冷蓝强调（恒暗）', colors: ['#12161f', '#7aa2d6', '#1a202b'] },
+    { key: 'amber', name: '暖阳', desc: '米黄暖底、琥珀强调', colors: ['#f7f1e3', '#a5702a', '#fffaf0'] }
+  ];
+
+  function themeName(key) {
+    for (var i = 0; i < THEME_LIST.length; i++) {
+      if (THEME_LIST[i].key === key) return THEME_LIST[i].name;
+    }
+    return '纸墨';
+  }
+
+  /** 设置 →「选择主题」→ 主题列表（第三层） */
+  function openThemes() {
+    var cur = DM.currentTheme ? DM.currentTheme() : 'paper';
+
+    var rows = THEME_LIST.map(function (t) {
+      var sw = t.colors.map(function (c) {
+        return '<i style="background:' + c + '"></i>';
+      }).join('');
+      return '<button type="button" class="themecard' + (t.key === cur ? ' is-on' : '') +
+        '" data-theme-key="' + t.key + '">' +
+        '<span class="themecard__sw">' + sw + '</span>' +
+        '<span class="themecard__main"><b>' + t.name + '</b>' +
+        '<span class="dim">' + t.desc + '</span></span>' +
+        (t.key === cur ? '<span class="themecard__on">使用中</span>' : '') +
+        '</button>';
+    }).join('');
+
+    var box = DM.ui.openModal({
+      title: '外观',
+      body: '<p class="modal__text dim" style="margin-bottom:10px">点一套立刻生效，会自动记住。</p>' +
+        '<div class="themelist">' + rows + '</div>',
+      footer: '<button class="btn btn--ghost" type="button" data-act="close">关闭</button>'
+    });
+
+    box.addEventListener('click', function (e) {
+      var card = e.target.closest('[data-theme-key]');
+      if (!card) return;
+      var key = card.dataset.themeKey;
+      if (DM.applyTheme) DM.applyTheme(key);
+      DM.ui.closeModal();
+      DM.ui.toast('已换成' + themeName(key));
+    });
+  }
+
   function openSettings() {
     var st = settings();
 
@@ -372,12 +423,11 @@
       '<div class="field">' +
       '<span class="field__label">外观</span>' +
       '<div class="updrow">' +
-      '<button class="btn btn--sm" type="button" data-act="theme-paper">纸墨</button>' +
-      '<button class="btn btn--sm" type="button" data-act="theme-yunxi">云析</button>' +
+      '<button class="btn" type="button" data-act="open-themes">选择主题</button>' +
       '<span class="dim" id="theme-label" style="font-size:12.5px">当前：' +
-      (DM.currentTheme && DM.currentTheme() === 'yunxi' ? '云析' : '纸墨') + '</span>' +
+      themeName(DM.currentTheme ? DM.currentTheme() : 'paper') + '</span>' +
       '</div>' +
-      '<p class="dim" style="font-size:12px;margin-top:4px">云析：近白底、浅灰大圆角卡片、深蓝强调，按下会扩散一层淡色</p>' +
+      '<p class="dim" style="font-size:12px;margin-top:4px">纸墨 / 云析 / 青瓷 / 夜航 / 暖阳，点一套立刻生效</p>' +
       '</div>' +
       '<div class="field">' +
       '<span class="field__label">版本</span>' +
@@ -437,14 +487,7 @@
           return;
         }
       }
-      if (act === 'theme-paper' || act === 'theme-yunxi') {
-        var tname = act === 'theme-yunxi' ? 'yunxi' : 'paper';
-        if (DM.applyTheme) DM.applyTheme(tname);
-        var tlbl = box.querySelector('#theme-label');
-        if (tlbl) tlbl.textContent = '当前：' + (tname === 'yunxi' ? '云析' : '纸墨');
-        DM.ui.toast(tname === 'yunxi' ? '已换成云析' : '已换回纸墨');
-        return;
-      }
+      if (act === 'open-themes') { openThemes(); return; }
       if (act === 'export') { doExport(); return; }
       if (act === 'import-pick') { openImportPanel(); return; }
       if (act === 'snaps') { openSnapshots(); return; }

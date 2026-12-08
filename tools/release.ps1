@@ -73,7 +73,8 @@ if (-not $SkipTag) {
     Step "标签 $tag 已在远程"
   } else {
     git tag -a $tag -m "$tag" 2>$null
-    git push origin $tag 2>&1 | Out-Null
+    # git 会往 stderr 写进度，Stop 模式下会被当成异常打断后面的 Release
+    try { git push --quiet origin $tag 2>$null } catch { }
     Step "已推送标签 $tag"
   }
 }
