@@ -117,9 +117,17 @@
     if (!t) return false;
     var rate = Number(opts.rate) > 0 ? Number(opts.rate) : 1;
 
+    // 桥在 ≠ 引擎能用。手机上的 TTS 引擎坏着的时候，b.speak 是空转，
+    // 这里必须先问 available()，否则永远走不到内置音频。
     var b = bridge();
     if (b) {
-      try { b.speak(t, rate); return true; } catch (e) { /* 桥失败，往下走 */ }
+      var usable = true;
+      try {
+        if (typeof b.available === 'function') usable = !!b.available();
+      } catch (e) { usable = false; }
+      if (usable) {
+        try { b.speak(t, rate); return true; } catch (e) { /* 桥失败，往下走 */ }
+      }
     }
 
     if (hasWeb()) {

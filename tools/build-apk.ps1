@@ -130,7 +130,7 @@ New-Item -ItemType Directory -Force -Path $classes | Out-Null
 $javaFiles = @()
 $javaFiles += Get-ChildItem (Join-Path $work 'src') -Recurse -Filter *.java | Select-Object -ExpandProperty FullName
 $javaFiles += Get-ChildItem $gen -Recurse -Filter *.java | Select-Object -ExpandProperty FullName
-& javac --release 17 -encoding UTF-8 -classpath $jarLocal -d $classes @javaFiles 2>$null
+& javac --release 17 -encoding UTF-8 -classpath $jarLocal -d $classes @javaFiles 2>&1 | Select-Object -Last 15
 if ($LASTEXITCODE -ne 0) { throw 'javac 失败' }
 
 # ---- 4. dex ----
