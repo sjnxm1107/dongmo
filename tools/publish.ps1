@@ -306,8 +306,14 @@ if (-not $SkipDeploy) {
   try {
     $relScript = Join-Path $PSScriptRoot 'release.ps1'
     if (Test-Path $relScript) {
-      & powershell -NoProfile -ExecutionPolicy Bypass -File $relScript -Version $version 2>&1 |
-        Select-Object -Last 6 | ForEach-Object { Step $_ }
+      # 用 Start-Process 重定向：release.ps1 里 git 会往 stderr 写东西，
+      # 直接 & 调用在 $ErrorActionPreference='Stop' 下会被当成异常打断。
+      $relOut = Join-Path $build 'release.log'
+      $rp = Start-Process powershell -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass',
+              '-File', $relScript, '-Version', $version) -Wait -NoNewWindow -PassThru `
+            -RedirectStandardOutput $relOut -RedirectStandardError ($relOut + '.err')
+      if (Test-Path $relOut) { Get-Content $relOut -Tail 6 | ForEach-Object { Step $_ } }
+      if ($rp.ExitCode -ne 0) { Step 'Release 那步没成（不影响已经发出去的版本）' }
     }
   } catch {
     Step 'Release 那步出错（不影响已经发出去的版本）'
