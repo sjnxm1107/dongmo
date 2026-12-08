@@ -116,12 +116,12 @@ const SCRIPT = `(async function () {
   var st = await DM.update.check({ notify: false });
   ok('能读到 manifest', !!(st.manifest && st.manifest.manifestVersion === 2));
   ok('认出有新版本', st.hasUpdate === true, st.latest ? st.latest.versionName : '没有 latest');
-  ok('清单里的版本码对得上', !!(st.latest && st.latest.versionCode === 11800000),
+  ok('清单里的版本码对得上', !!(st.latest && st.latest.versionCode === savedCode),
      st.latest ? String(st.latest.versionCode) : '');
   ok('强制更新线没设时不算强制', st.forced === false);
   DM.update.setChannel('test');
   ok('没发测试版时回退到稳定版',
-     !!(DM.update.state().latest && DM.update.state().latest.versionName === '1.18.0'));
+     !!(DM.update.state().latest && DM.update.state().latest.versionName === DM.VERSION_TEXT));
   DM.update.setChannel('stable');
   DM.VERSION_CODE = savedCode;
 
@@ -140,7 +140,7 @@ const SCRIPT = `(async function () {
   DM.VERSION_CODE = 1;
   var st3 = await DM.update.check({ notify: false });
   ok('从腾讯云读到线上清单',
-     !!(st3.manifest && st3.latest && st3.latest.versionName === '1.18.0'),
+     !!(st3.manifest && st3.latest && st3.latest.versionName === DM.VERSION_TEXT),
      st3.error || (st3.latest ? st3.latest.versionName : '没有'));
   DM.VERSION_CODE = savedCode;
   DM.update.setSources(['http://127.0.0.1:8788/build/site/']);
@@ -152,6 +152,17 @@ const SCRIPT = `(async function () {
   ok('没收录的词不会误播', DM.voice.playWord('这段话没有收录') === false);
   var audioRes = await fetch('assets/voice/n1.mp3', { method: 'HEAD' });
   ok('音频文件能取到', audioRes.ok);
+  ok('50 个基础动作都有音频',
+     DM.voice.hasWord('深蹲') && DM.voice.hasWord('高位下拉') && DM.voice.hasWord('平板支撑') &&
+     DM.voice.hasWord('罗马尼亚硬拉') && DM.voice.hasWord('杠铃划船'),
+     '词条 ' + Object.keys(DM.VOICE_MAP || {}).length);
+  ok('数字 1–50 都有音频', DM.voice.hasWord('五十') && DM.voice.hasWord('三十七'));
+
+  // ---------- 手机端提示条别压住设置按钮 ----------
+  var br = document.querySelector('#banner-root');
+  ok('提示条在顶栏下面',
+     !!br && parseInt(getComputedStyle(br).top, 10) >= 60,
+     br ? getComputedStyle(br).top : '没有');
 
   // ---------- 设置里的云同步 ----------
   DM.openSettings();

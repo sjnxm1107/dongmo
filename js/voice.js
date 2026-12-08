@@ -76,6 +76,12 @@
     return '';
   }
 
+  /** 词库里有没有这个词（有就能用音频读出来） */
+  function hasWord(text) {
+    var k = String(text == null ? '' : text).trim();
+    return !!k && Object.prototype.hasOwnProperty.call(map(), k);
+  }
+
   /** 播一个预生成的词；没这个词返回 false */
   function playWord(text) {
     var file = map()[String(text == null ? '' : text).trim()];
@@ -139,6 +145,7 @@
     voiceName: voiceName,
     speak: speak,
     playWord: playWord,
+    hasWord: hasWord,
     stop: stop,
     hasNative: function () { return !!bridge(); }
   };

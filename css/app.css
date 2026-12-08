@@ -2076,7 +2076,8 @@ a { color: inherit; text-decoration: none; }
   /* 提示条别被底栏压住 */
   #toast-root { bottom: calc(env(safe-area-inset-bottom) + 100px); }
   #undo-root { bottom: calc(env(safe-area-inset-bottom) + 150px); }
-  #banner-root { top: 0; padding-top: env(safe-area-inset-top); }
+  /* 提示条落在顶栏下面，别压住右上角的设置按钮 */
+  #banner-root { top: calc(env(safe-area-inset-top) + 60px); padding-top: 0; }
 
   /* 拾念卡片上的「存下」（电脑端靠 Ctrl+Enter） */
   .quick__send { display: inline-block; }

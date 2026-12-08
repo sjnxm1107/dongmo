@@ -792,12 +792,16 @@
       var reps = parseInt(e.reps, 10) || 10;
       var total = sets * reps;
 
-      // 有系统语音就报动作名；只有内置音频就说「第 N 个动作」
-      steps.push({
-        text: canRead ? ('目前的项目为' + e.name + '，五秒后开始')
-          : ('第' + (ORD[idx - 1] || idx) + '个动作'),
-        gap: 2400
-      });
+      // 有系统语音就报整句；只有内置音频就拆成「第 N 个动作 + 动作名 + 五秒后开始」
+      if (canRead) {
+        steps.push({ text: '目前的项目为' + e.name + '，五秒后开始', gap: 2400 });
+      } else {
+        steps.push({ text: '第' + (ORD[idx - 1] || idx) + '个动作', gap: 900 });
+        if (DM.voice.hasWord && DM.voice.hasWord(e.name)) {
+          steps.push({ text: e.name, gap: 1300 });
+        }
+        steps.push({ text: '五秒后开始', gap: 1000 });
+      }
       for (var i = 5; i >= 1; i--) steps.push({ text: cnNum(i), gap: 1000 });
       steps.push({ text: '开始', gap: 900 });
       for (var j = 1; j <= total; j++) steps.push({ text: cnNum(j), gap: per * 1000 });
