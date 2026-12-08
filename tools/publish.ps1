@@ -299,6 +299,21 @@ $ps1 = Get-Content (Join-Path $root 'launcher\tools\update.ps1') -Raw -Encoding 
 
 Step ("本地副本已同步到 v$version：" + $RuntimeDir)
 
+# ---------- 5. 打标签 / 发 GitHub Release ----------
+
+if (-not $SkipDeploy) {
+  Step '打标签、发 GitHub Release…'
+  try {
+    $relScript = Join-Path $PSScriptRoot 'release.ps1'
+    if (Test-Path $relScript) {
+      & powershell -NoProfile -ExecutionPolicy Bypass -File $relScript -Version $version 2>&1 |
+        Select-Object -Last 6 | ForEach-Object { Step $_ }
+    }
+  } catch {
+    Step 'Release 那步出错（不影响已经发出去的版本）'
+  }
+}
+
 Write-Host ''
 Write-Host "站点：https://dongmo-1554228611.cos-website.ap-guangzhou.myqcloud.com" -ForegroundColor Green
 Write-Host "版本清单：https://dongmo-1554228611.cos.ap-guangzhou.myqcloud.com/manifest.json"
