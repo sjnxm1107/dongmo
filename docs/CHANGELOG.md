@@ -1,3 +1,20 @@
+## 1.18.2 — 2026-12-08
+
+### 修复
+
+- **手机上点「下载并安装」提示下载失败**：系统下载器往公共下载目录写文件，ColorOS 这类系统会拦。现在改成存应用自己的目录（不需要任何存储权限）；万一还是失败，会自动打开浏览器下载，不再只丢一句提示。
+
+### 说明（工程向，不进「更新说明」）
+
+- `ApkBridge`：`setDestinationInExternalPublicDir` → `setDestinationInExternalFilesDir`；失败时读 `DownloadManager.Query` 的 status/reason 并打出来，方便下次定位。
+- 下载地址存进 `pendingApkUrl`，失败兜底用 `openInBrowser()`。
+
+### 测试
+
+- 编译通过、签名通过。真机行为待验证（本机没有安卓设备）。
+
+---
+
 ## 1.18.1 — 2026-12-08
 
 ### 新增
