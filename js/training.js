@@ -220,6 +220,7 @@
     st.phase = 'rest';
     st.restTotal = restSeconds();
     st.restEnd = Date.now() + st.restTotal * 1000;
+    st.restLeftMs = null;
     st.count = st.restTotal;
     draw();
 
@@ -339,14 +340,35 @@
   function togglePause() {
     if (!st) return;
     st.paused = !st.paused;
+
     if (st.paused) {
       clearTimeout(timer);
+      timer = null;
+      // 休息是按绝对时间算的，暂停得先把剩余时间扣下来，否则一按就归零
+      if (st.phase === 'rest' && st.restEnd) {
+        st.restLeftMs = Math.max(0, st.restEnd - Date.now());
+      }
       if (DM.voice) DM.voice.stop();
+      draw();
+      return;
+    }
+
+    // 继续：按当前阶段接上，不从头重来
+    if (st.phase === 'rest') {
+      st.restEnd = Date.now() + (typeof st.restLeftMs === 'number' ? st.restLeftMs : restSeconds() * 1000);
+      tickRest();
+    } else if (st.phase === 'work') {
+      countUp();
+    } else if (st.phase === 'done') {
+      // 动作已经练完，接着往下走
+      timer = setTimeout(function () { nextExercise(false); }, 700);
     } else {
-      // 从当前状态接着走
-      if (st.phase === 'work') countUp();
-      else if (st.phase === 'rest') tickRest();
-      else startExercise();
+      // 准备阶段暂停过：跳过剩下的倒数，直接开始这一组
+      st.phase = 'work';
+      st.count = 1;
+      draw();
+      if (DM.voice) DM.voice.playWord('开始');
+      timer = setTimeout(countUp, 900);
     }
     draw();
   }
