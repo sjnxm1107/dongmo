@@ -520,11 +520,16 @@
       if (!ok) return;
       if (rest) { openPlanEditor(); return; }
 
-      tab = 'today';
       startTimer();
-      render();
-      speakWorkout();
-      DM.ui.toast('开始训练');
+      if (DM.training) {
+        // 新的全屏训练页：中央显示当前动作，语音只播这一个动作
+        DM.training.start(w);
+      } else {
+        tab = 'today';
+        render();
+        speakWorkout();
+        DM.ui.toast('开始训练');
+      }
     });
   }
 

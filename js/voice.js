@@ -86,6 +86,14 @@
   function playWord(text) {
     var file = map()[String(text == null ? '' : text).trim()];
     if (!file) return false;
+
+    // App 里优先用原生播放器：WebView 的自动播放策略会在 setTimeout 里
+    // 掐掉 <audio>，之前的「只响第一声」就是它。
+    var b = bridge();
+    if (b && typeof b.playAsset === 'function') {
+      try { b.playAsset(file); playing = null; return true; } catch (e) { /* 落到下面的 audio */ }
+    }
+
     try {
       var a = audioCache[file];
       if (!a) {
@@ -129,7 +137,10 @@
 
   function stop() {
     var b = bridge();
-    if (b) { try { b.stop(); } catch (e) { /* 忽略 */ } }
+    if (b) {
+      try { b.stop(); } catch (e) { /* 忽略 */ }
+      try { if (typeof b.stopAsset === 'function') b.stopAsset(); } catch (e) { /* 忽略 */ }
+    }
     if (hasWeb()) { try { root.speechSynthesis.cancel(); } catch (e) { /* 忽略 */ } }
     if (playing) {
       try { playing.pause(); playing.currentTime = 0; } catch (e) { /* 忽略 */ }

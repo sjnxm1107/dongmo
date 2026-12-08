@@ -198,6 +198,19 @@ const SCRIPT = `(async function () {
   await sleep(80);
   ok('切回纸墨', !document.documentElement.getAttribute('data-theme'));
 
+  // ---------- 训练页 ----------
+  DM.training.start({ label: '测试', exercises: [{ name: '卧推', sets: 2, reps: 3, per: 1 }] });
+  await sleep(350);
+  ok('训练页打开了', !!document.querySelector('.trainmask.is-on'));
+  ok('中央显示当前动作',
+     (document.querySelector('.trainmask__name') || {}).textContent === '卧推',
+     (document.querySelector('.trainmask__name') || {}).textContent);
+  ok('显示第几个动作',
+     ((document.querySelector('.trainmask__idx') || {}).textContent || '').indexOf('1 / 1') >= 0);
+  DM.training.close();
+  await sleep(150);
+  ok('训练页能关掉', !document.querySelector('.trainmask.is-on'));
+
   // ---------- 价格条点击有说明 ----------
   DM.go('home');
   await sleep(200);

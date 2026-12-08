@@ -1,3 +1,26 @@
+## 1.20.0 — 2026-12-08
+
+### 新增
+
+- **训练进行中页面**：点「开始训练」进一个全屏页（正常导航点不进去），中央是当前动作、组次、当前第几下，底部可以暂停 / 跳过 / 结束。语音只播当前这个动作：报名字 → 五秒倒数 → 每下数数，练完自动进下一个。
+- **手机版禁掉双指缩放**：viewport 和 WebView 两层都关了，不会再误放大。
+
+### 修复
+
+- **手机版播报只响一声「一」**：WebView 的自动播放策略会在 setTimeout 里掐掉 `<audio>`，只有点击那一下的能放。App 里改成用原生 MediaPlayer 读 assets 里的音频，不再受这个限制。
+
+### 说明（工程向，不进「更新说明」）
+
+- `TtsBridge` 加 `playAsset` / `stopAsset`（MediaPlayer + `AssetFileDescriptor` 读 `assets/voice/*.mp3`）；`voice.js` 的 `playWord()` 优先走桥，网页/电脑仍然用 `<audio>`。
+- 新文件 `js/training.js`：训练页状态机（intro → work → done），`page-fitness` 的「开始训练」改为打开它；返回键先关训练页。
+- viewport 加 `maximum-scale=1, user-scalable=no`。
+
+### 测试
+
+- 浏览器自检 40 条全过（新增训练页 4 条）。
+
+---
+
 ## 1.19.2 — 2026-12-08
 
 ### 修复
