@@ -7,7 +7,14 @@
   var U = DM.util;
   var icon = function (n) { return DM.ui.icon(n); };
 
-  var VERSION = '1.17.12';
+  var VERSION = '1.18.0';
+
+  /** 1.18.0 → 11800000，和发版脚本、APK 的 versionCode 必须是同一个公式 */
+  function versionCode(v) {
+    var p = String(v || '').split('.');
+    function n(x) { var k = parseInt(x, 10); return isFinite(k) ? k : 0; }
+    return n(p[0]) * 10000000 + n(p[1]) * 100000 + n(p[2]) * 100;
+  }
 
   function settings() { return DM.store.get('settings'); }
 
@@ -294,15 +301,13 @@
     return DM.sync ? DM.sync.statusText() : '这个版本没有云同步';
   }
 
-  /** 把表单里的口令/开关写进同步配置（按钮和保存都用它） */
+  /** 把表单里的口令写进同步配置（按钮和保存都用它） */
   function readSyncForm(box) {
-    if (!DM.sync || !box) return;
+    if (!DM.sync || !box) return '';
     var tEl = box.querySelector('#s-sync-token');
-    var lEl = box.querySelector('#s-lan-url');
-    DM.sync.configure({
-      token: tEl ? String(tEl.value || '').trim() : '',
-      lanUrl: lEl ? String(lEl.value || '').trim() : ''
-    });
+    var token = tEl ? String(tEl.value || '').trim() : '';
+    if (token) DM.sync.configure({ token: token });
+    return token;
   }
   function openSettings() {
     var st = settings();
@@ -350,30 +355,19 @@
       '</div>' +
       '</div>' +
       '<div class="field">' +
-      '<span class="field__label">同步</span>' +
+      '<span class="field__label">云同步</span>' +
       '<p class="modal__text" style="margin-bottom:8px">' +
-      '两种任选一种：<b>局域网</b>（同一 WiFi，电脑上开一次服务，最快）；' +
-      '<b>云同步</b>（出门也能用，靠口令）。改完自动推，谁后改谁赢。</p>' +
-      '<div class="field"><label class="field__label" for="s-lan-url">局域网地址</label>' +
-      '<input class="input" id="s-lan-url" maxlength="120" autocomplete="off" ' +
-      'value="' + U.esc(syncCfg().lanUrl || '') + '" ' +
-      'placeholder="留空＝用当前地址；电脑上打开时默认 localhost:8899"></div>' +
-      '<p class="modal__text dim" id="lan-hint" style="margin:-4px 0 8px">手机要填的地址：查一下…</p>' +
-      '<div class="updrow" style="margin-bottom:12px">' +
-      '<button class="btn btn--sm" type="button" data-act="sync-use-lan">用局域网同步</button>' +
-      '</div>' +
-      '<div class="field"><label class="field__label" for="s-sync-token">云同步口令</label>' +
+      '填一串自己的口令，两端填一样的，数据就自动来回同步。' +
+      '打开软件自动拉一次，改完 2 秒自动推上去。</p>' +
+      '<div class="field"><label class="field__label" for="s-sync-token">口令</label>' +
       '<input class="input" id="s-sync-token" maxlength="64" autocomplete="off" ' +
       'value="' + U.esc(syncCfg().token || '') + '" placeholder="自己定一串，两端都填它（至少 12 位）"></div>' +
-      '<div class="updrow" style="margin-bottom:12px">' +
-      '<button class="btn btn--sm" type="button" data-act="sync-use-cloud">用云同步</button>' +
-      '</div>' +
       '<div class="updrow">' +
-      '<button class="btn btn--sm" type="button" data-act="sync-pull">拉取</button>' +
-      '<button class="btn btn--sm" type="button" data-act="sync-push">推送</button>' +
-      '<button class="btn btn--ghost" type="button" data-act="sync-off">关闭同步</button>' +
-      '<span class="dim" id="sync-status" style="font-size:12.5px">' + syncStatus() + '</span>' +
+      '<button class="btn btn--primary" type="button" data-act="sync-save">保存并开启</button>' +
+      '<button class="btn btn--sm" type="button" data-act="sync-now">立即同步</button>' +
+      '<button class="btn btn--ghost" type="button" data-act="sync-off">关闭</button>' +
       '</div>' +
+      '<p class="dim" id="sync-status" style="font-size:12.5px;margin-top:6px">' + syncStatus() + '</p>' +
       '</div>' +
       '<div class="field">' +
       '<span class="field__label">版本</span>' +
@@ -385,6 +379,12 @@
       '<span class="dim" id="upd-status" style="font-size:12.5px">' +
       (DM.update ? DM.update.statusText() : '') + '</span>' +
       '</div>' +
+      '<div class="updrow" style="margin-top:8px">' +
+      '<button class="btn btn--sm" type="button" data-act="toggle-channel">' +
+      (DM.update && DM.update.channel() === 'test' ? '切换到稳定版' : '切换到测试版') + '</button>' +
+      '<span class="dim" id="upd-channel" style="font-size:12.5px">当前：' +
+      (DM.update && DM.update.channel() === 'test' ? '测试版' : '稳定版') + '</span>' +
+      '</div>' +
       '</div>';
 
     var box = DM.ui.openModal({
@@ -392,23 +392,6 @@
       body: body,
       footer: '<button class="btn btn--primary" type="button" data-act="save">保存</button>'
     });
-
-    // 问一下本机的同步服务：手机该填哪个地址
-    (function () {
-      var hint = box.querySelector('#lan-hint');
-      if (!hint || !DM.sync) return;
-      var base = String(DM.sync.endpoint() || '').replace(/\/api\/data$/, '');
-      if (!base) { hint.textContent = '手机要填的地址：先在电脑上打开本软件（它会自带同步服务）'; return; }
-      fetch(base + '/api/ping', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
-        var ips = (j && j.ips) || [];
-        var port = (j && j.port) || 8899;
-        hint.textContent = ips.length
-          ? '手机要填这个：' + ips.map(function (ip) { return 'http://' + ip + ':' + port; }).join('  或  ')
-          : '手机要填：http://<电脑的局域网IP>:' + port;
-      }).catch(function () {
-        hint.textContent = '没连上本机的同步服务（端口 8899 可能被占用）';
-      });
-    })();
 
     box.addEventListener('click', function (e) {
       var actEl = e.target.closest('[data-act]');
@@ -420,38 +403,27 @@
         var statusEl = box.querySelector('#sync-status');
         var setSt = function (s) { if (statusEl) statusEl.textContent = s; };
 
-        if (act === 'sync-use-lan' || act === 'sync-use-cloud') readSyncForm(box);
-
-        if (act === 'sync-use-lan') {
-          DM.sync.configure({ mode: 'lan', on: true });
-          if (!DM.sync.endpoint()) {
-            setSt(DM.sync.statusText());
-            DM.ui.toast('先填电脑的地址，例如 http://192.168.0.107:8899（电脑上双击 tools\\局域网同步.cmd 会印出来）');
-            return;
-          }
-          setSt('局域网：连接中…');
+        if (act === 'sync-save') {
+          var tk = String(box.querySelector('#s-sync-token').value || '').trim();
+          if (tk.length < 12) { DM.ui.toast('口令至少 12 位'); return; }
+          DM.sync.configure({ token: tk, on: true });
+          setSt('正在连…');
           DM.sync.pull(true).then(function () { setSt(DM.sync.statusText()); });
+          DM.ui.toast('云同步已开启，以后自动同步');
           return;
         }
-        if (act === 'sync-use-cloud') {
-          var tk = String(box.querySelector('#s-sync-token').value || '').trim();
-          if (tk.length < 12) { DM.ui.toast('云同步口令至少 12 位'); return; }
-          DM.sync.configure({ token: tk, mode: 'cloud', on: true });
-          setSt('云同步：连接中…');
-          DM.sync.pull(true).then(function () { setSt(DM.sync.statusText()); });
+        if (act === 'sync-now') {
+          var tk2 = String(box.querySelector('#s-sync-token').value || '').trim();
+          if (tk2.length < 12) { DM.ui.toast('先填口令'); return; }
+          DM.sync.configure({ token: tk2, on: true });
+          setSt('同步中…');
+          DM.sync.syncNow(true).then(function () { setSt(DM.sync.statusText()); });
           return;
         }
         if (act === 'sync-off') {
           DM.sync.configure({ on: false });
           setSt(DM.sync.statusText());
-          DM.ui.toast('同步已关闭');
-          return;
-        }
-        if (act === 'sync-pull' || act === 'sync-push') {
-          readSyncForm(box);
-          setSt('正在' + (act === 'sync-pull' ? '拉取' : '推送') + '…');
-          var p2 = act === 'sync-pull' ? DM.sync.pull(true) : DM.sync.push(false);
-          p2.then(function () { setSt(DM.sync.statusText()); });
+          DM.ui.toast('云同步已关闭');
           return;
         }
       }
@@ -465,6 +437,16 @@
         DM.update.check({ manual: true }).then(function () {
           if (statusEl) statusEl.textContent = DM.update.statusText();
         });
+        return;
+      }
+      if (act === 'toggle-channel') {
+        if (!DM.update) return;
+        var next = DM.update.channel() === 'test' ? 'stable' : 'test';
+        DM.update.setChannel(next);
+        var chEl = box.querySelector('#upd-channel');
+        if (chEl) chEl.textContent = '当前：' + (next === 'test' ? '测试版' : '稳定版');
+        actEl.textContent = next === 'test' ? '切换到稳定版' : '切换到测试版';
+        DM.ui.toast(next === 'test' ? '以后检查测试版' : '以后检查稳定版');
         return;
       }
 
@@ -506,4 +488,5 @@
   DM.openSettings = openSettings;
   DM.exportBackup = doExport;
   DM.VERSION_TEXT = VERSION;
+  DM.VERSION_CODE = versionCode(VERSION);
 })(window);

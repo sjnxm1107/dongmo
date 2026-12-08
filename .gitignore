@@ -31,3 +31,6 @@ netlify/functions/node_modules/
 release/*.exe
 release/*.apk
 release/*.zip
+
+# 电脑版目录（onedir 产物，几十 MB）
+release/*/

@@ -288,6 +288,11 @@
               if (!ok) return;
 
               var list = DM.store.get('courses');
+              // 全量替换：旧课的 id 记成删除记录。
+              // 不记的话，同步推送前的那次「先拉后合」会把云端旧课表又加回来。
+              list.forEach(function (old) {
+                if (old && old.id) DM.store.tombstone('courses', old.id);
+              });
               list.length = 0;
               picked.forEach(function (p) {
                 list.push({
@@ -303,6 +308,7 @@
                 });
               });
               DM.store.save('courses');
+              DM.store.save('deleted');
 
               DM.ui.closeDrawer();
               DM.ui.toast('导入了 ' + picked.length + ' 门课');

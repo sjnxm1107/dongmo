@@ -118,6 +118,20 @@
   var speaking = false;
   var speakTimer = null;
 
+  /** 1–100 说成中文数字：内置音频按这个念，系统语音念中文数字也顺 */
+  var CN_DIGIT = ['零', '一', '二', '三', '四', '五', '六', '七', '八', '九'];
+  function cnNum(n) {
+    n = Math.round(Number(n) || 0);
+    if (n <= 0) return '零';
+    if (n <= 10) return n === 10 ? '十' : CN_DIGIT[n];
+    if (n < 20) return '十' + CN_DIGIT[n % 10];
+    if (n < 100) {
+      var t = CN_DIGIT[Math.floor(n / 10)] + '十';
+      return (n % 10) ? t + CN_DIGIT[n % 10] : t;
+    }
+    return '一百';
+  }
+
   function startTimerTick() {
     if (tickHandle) return;
     tickHandle = setInterval(function () {
@@ -271,8 +285,10 @@
     var body = '<div class="field"><label class="field__label" for="dlabel">部位 / 主题</label>' +
       '<input class="input" id="dlabel" maxlength="10" value="' + U.esc(day.label) + '" placeholder="例如 推、拉、腿"></div>' +
       '<label class="check" style="margin-bottom:12px">' +
-      '<input type="checkbox" id="drest"' + (day.rest ? ' checked' : '') + '> 这天休息</label>' +
-      '<div class="field"><span class="field__label">动作</span>' +
+      '<input type="checkbox" id="drest"' + (day.rest ? ' checked' : '') + '> 这天休息' +
+      '<span class="dim" style="font-size:12px;margin-left:6px">勾上就是不练；动作留着不删，改回训练日还在</span></label>' +
+      '<div class="field" id="exfield">' +
+      '<span class="field__label">动作</span>' +
       '<div id="exlist">' + ex.map(exRow).join('') + '</div>' +
       '<button type="button" class="btn btn--sm" data-act="add-ex" style="margin-top:8px">' + icon('plus') + '添加动作</button>' +
       '</div>';
@@ -286,8 +302,19 @@
       footer: foot
     });
 
+    // 勾「这天休息」时把动作区压暗；动作本身留着，改回训练日还在。
+    // 这里不锁点击：想加动作就直接点，会自动取消休息。
+    var restBox = aside.querySelector('#drest');
+    var exField = aside.querySelector('#exfield');
+    function syncRestLook() {
+      if (exField) exField.classList.toggle('is-muted', !!restBox.checked);
+    }
+    syncRestLook();
+    restBox.addEventListener('change', syncRestLook);
+
     aside.addEventListener('click', function (e) {
       if (e.target.closest('[data-act="add-ex"]')) {
+        if (restBox.checked) { restBox.checked = false; syncRestLook(); }
         var list = aside.querySelector('#exlist');
         var div = document.createElement('div');
         div.className = 'exrow';
@@ -321,20 +348,17 @@
       }
       if (!rest && !list.length) { DM.ui.toast('不是休息日的话，至少加一个动作'); return; }
 
-      // 加动作了就不算休息日，否则动作会被藏起来
-      var autoRest = rest && !list.length;
-      if (rest && list.length) DM.ui.toast('有动作，已自动取消「休息日」');
-
+      // 勾了「这天休息」就以休息为准，动作原样留着（下次改回训练日还在）
       fitness().weekPlan[dayIdx] = {
         label: name.slice(0, 10),
-        rest: autoRest,
+        rest: rest,
         exercises: list
       };
       DM.store.save('fitness');
       draft = null;
       DM.ui.closeDrawer();
       render();
-      DM.ui.toast('已保存');
+      DM.ui.toast(rest ? '已保存 · 这天休息' : '已保存');
     });
   }
 
@@ -345,13 +369,12 @@
     for (var i = 0; i < list.length; i++) if (list[i].id === id) { idx = i; break; }
     if (idx < 0) return;
 
-    var removed = list.splice(idx, 1)[0];
-    DM.store.save('fitness');
+    var removed = DM.store.removeById('logs', id);
+    if (!removed) return;
     render();
 
     DM.ui.undo('已删除这次记录', function () {
-      fitness().logs.splice(idx, 0, removed);
-      DM.store.save('fitness');
+      DM.store.restoreById('logs', removed, idx);
       render();
     });
   }
@@ -709,47 +732,41 @@
 
   /* ---------------- 语音播报 ---------------- */
 
-  /** 看看这台机器有没有可用的中文语音 */
+  /** 看看这台机器能不能出声（系统语音 / 浏览器语音 / 内置音频） */
   function voiceInfo() {
-    var synth = window.speechSynthesis;
-    if (!synth) return { ok: false, text: '这个浏览器不支持语音合成' };
-
-    var vs = [];
-    try { vs = synth.getVoices() || []; } catch (e) { vs = []; }
-
-    var zh = vs.filter(function (v) {
-      return (/^zh/i).test(v.lang || '') || /Chinese|中文|普通话/i.test(v.name || '');
-    });
-
-    if (!zh.length) {
-      return { ok: false, text: '系统里没找到中文语音（一共 ' + vs.length + ' 个语音）' };
+    if (!DM.voice) return { ok: false, text: '这个版本没有语音模块' };
+    if (!DM.voice.ready()) {
+      return { ok: false, text: DM.voice.reason() || '这个环境不能语音播报' };
     }
-    return { ok: true, text: '语音可用：' + zh[0].name + '（共 ' + vs.length + ' 个语音）' };
+    if (!DM.voice.canReadAny()) {
+      return { ok: true, text: '内置语音可用（读数字、动作名和口令）' };
+    }
+    var name = DM.voice.voiceName();
+    return { ok: true, text: name ? '语音可用：' + name : '语音可用' };
   }
 
-  /** 试听：说一句短话，同时把语音情况告诉你 */
+  /** 试听：有系统语音说一句整话，只有内置音频就念个「一」 */
   function voiceTest() {
     var info = voiceInfo();
+    if (!info.ok) { DM.ui.toast(info.text); return; }
+    DM.voice.stop();
+    if (DM.voice.canReadAny()) DM.voice.speak('测试语音，一二三四五');
+    else DM.voice.playWord('一');
     DM.ui.toast(info.text);
-    if (!info.ok) return;
-
-    var synth = window.speechSynthesis;
-    synth.cancel();
-    var u = new SpeechSynthesisUtterance('测试语音，一二三四五');
-    u.lang = 'zh-CN';
-    u.rate = 1;
-    try { synth.speak(u); } catch (e) { /* 忽略 */ }
   }
 
   function stopSpeak(quiet) {
     if (speakTimer) { clearTimeout(speakTimer); speakTimer = null; }
-    if (window.speechSynthesis) window.speechSynthesis.cancel();
+    if (DM.voice) DM.voice.stop();
     speaking = false;
     if (!quiet) render();
   }
 
   function speakWorkout() {
-    if (!('speechSynthesis' in window)) { DM.ui.toast('这个浏览器不支持语音播报'); return; }
+    if (!DM.voice || !DM.voice.ready()) {
+      DM.ui.toast((DM.voice && DM.voice.reason()) || '这个环境不能语音播报');
+      return;
+    }
 
     if (speaking) { stopSpeak(); DM.ui.toast('播报停了'); return; }
 
@@ -759,25 +776,35 @@
     var exs = w.exercises || [];
     if (!exs.length) { DM.ui.toast('今天没有动作'); return; }
 
-    var synth = window.speechSynthesis;
     var steps = [];
 
     var gapDefault = Math.max(1, Number(settings().speakGap) || 3);
+    var canRead = !!(DM.voice && DM.voice.canReadAny());
 
+    var ORD = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十',
+      '十一', '十二', '十三', '十四', '十五'];
+
+    var idx = 0;
     exs.forEach(function (e) {
+      idx++;
       var per = Math.max(1, Number(e.per) || gapDefault);
       var sets = Math.max(1, Number(e.sets) || 3);
       var reps = parseInt(e.reps, 10) || 10;
       var total = sets * reps;
 
-      steps.push({ text: '目前的项目为' + e.name + '，五秒后开始', gap: 2400 });
-      for (var i = 5; i >= 1; i--) steps.push({ text: String(i), gap: 1000 });
+      // 有系统语音就报动作名；只有内置音频就说「第 N 个动作」
+      steps.push({
+        text: canRead ? ('目前的项目为' + e.name + '，五秒后开始')
+          : ('第' + (ORD[idx - 1] || idx) + '个动作'),
+        gap: 2400
+      });
+      for (var i = 5; i >= 1; i--) steps.push({ text: cnNum(i), gap: 1000 });
       steps.push({ text: '开始', gap: 900 });
-      for (var j = 1; j <= total; j++) steps.push({ text: String(j), gap: per * 1000 });
-      steps.push({ text: e.name + '完成', gap: 1400 });
+      for (var j = 1; j <= total; j++) steps.push({ text: cnNum(j), gap: per * 1000 });
+      steps.push({ text: canRead ? (e.name + '完成') : '完成', gap: 1400 });
     });
 
-    steps.push({ text: '今天的训练结束', gap: 1200 });
+    steps.push({ text: '训练结束', gap: 1200 });
 
     speaking = true;
     render();
@@ -790,10 +817,7 @@
         return;
       }
       var st = steps[i];
-      var u = new SpeechSynthesisUtterance(st.text);
-      u.lang = 'zh-CN';
-      u.rate = 1.15;
-      try { synth.speak(u); } catch (err) { /* 播报失败不影响节奏 */ }
+      DM.voice.speak(st.text, { rate: 1.15 });
       speakTimer = setTimeout(function () { run(i + 1); }, st.gap);
     }
 
@@ -817,20 +841,22 @@
         return;
       }
 
-      var actEl = e.target.closest('[data-act]');
-      if (!actEl) return;
-      var act = actEl.dataset.act;
-
-      if (act === 'ex-toggle') {
-        var row = e.target.closest('.ex');
-        var i = +row.dataset.i;
-        var d = ensureDraft();
-        if (d.exercises[i]) {
-          d.exercises[i].done = !d.exercises[i].done;
+      // 打卡：点整行都算勾选（文字、组数都能点），只有重量输入框除外
+      var exRow = e.target.closest('.ex');
+      if (exRow && !e.target.closest('input')) {
+        var exIdx = +exRow.dataset.i;
+        var exDraft = ensureDraft();
+        if (exDraft.exercises[exIdx]) {
+          exDraft.exercises[exIdx].done = !exDraft.exercises[exIdx].done;
           render();
         }
         return;
       }
+
+      var actEl = e.target.closest('[data-act]');
+      if (!actEl) return;
+      var act = actEl.dataset.act;
+
       if (act === 'finish') { finishWorkout(); return; }
       if (act === 'speak') { speakWorkout(); return; }
       if (act === 'voice-test') { voiceTest(); return; }

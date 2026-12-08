@@ -29,11 +29,32 @@ $env:PATH = (Join-Path $env:JAVA_HOME 'bin') + ';' + $env:PATH
 
 foreach ($p in @($bt, $androidJar, $src)) { if (-not (Test-Path $p)) { throw "缺东西：$p" } }
 
+# 页面文件先同步到 打包\android\assets。不刷这一步，打出来的永远是上次的代码。
+$aAssets = Join-Path $src 'assets'
+if (-not (Test-Path $aAssets)) { New-Item -ItemType Directory -Force -Path $aAssets | Out-Null }
+foreach ($item in @('index.html', 'manifest.webmanifest')) {
+  Copy-Item (Join-Path $root $item) (Join-Path $aAssets $item) -Force
+}
+foreach ($d in @('css', 'js', 'assets')) {
+  $dst = Join-Path $aAssets $d
+  if (Test-Path $dst) { Remove-Item $dst -Recurse -Force }
+  Copy-Item (Join-Path $root $d) $dst -Recurse -Force
+}
+Write-Host '页面文件已同步到 android\assets'
+
 # 版本号从 js/settings.js 读，别两处维护
 $settings = Get-Content (Join-Path $root 'js\settings.js') -Raw -Encoding UTF8
 $ver = [regex]::Match($settings, "var VERSION = '([^']+)'").Groups[1].Value
 if (-not $ver) { throw '读不到版本号' }
-$code = ([int]($ver -replace '\.', '')) * 100
+# versionCode 公式（必须和 js/settings.js、tools/publish.ps1 一致）：
+#   major*10000000 + minor*100000 + patch*100    1.17.12 → 11701200
+# 老规则是「去掉点号再乘 100」，1.18.0 反而比 1.17.12 小，会让更新永远判定为「不用更」。
+$verParts = $ver -split '\.'
+$vmaj = 0; $vmin = 0; $vpat = 0
+if ($verParts.Length -gt 0) { [void][int]::TryParse($verParts[0], [ref]$vmaj) }
+if ($verParts.Length -gt 1) { [void][int]::TryParse($verParts[1], [ref]$vmin) }
+if ($verParts.Length -gt 2) { [void][int]::TryParse($verParts[2], [ref]$vpat) }
+$code = [long]$vmaj * 10000000 + [long]$vmin * 100000 + [long]$vpat * 100
 Write-Host "版本 $ver（versionCode $code）"
 
 # ---- 签名密钥 ----
@@ -175,3 +196,16 @@ Write-Host ''
 $mb = [Math]::Round((Get-Item $final).Length / 1MB, 2)
 Write-Host "APK：$final（$mb MB）" -ForegroundColor Green
 Write-Host '装到手机上，第一次打开时用「导入数据包」把旧数据搬过来。'
+
+# ---- 9. 顺手放一份到桌面（传手机用），旧版本的删掉 ----
+try {
+  $desktop = [Environment]::GetFolderPath('Desktop')
+  if ($desktop -and (Test-Path $desktop)) {
+    Get-ChildItem $desktop -Filter '冬墨-手机版-*.apk' -ErrorAction SilentlyContinue | Remove-Item -Force
+    $deskApk = Join-Path $desktop "冬墨-手机版-$ver.apk"
+    Copy-Item $final $deskApk -Force
+    Write-Host "已放到桌面：$deskApk" -ForegroundColor Green
+  }
+} catch {
+  Write-Host "放桌面失败（不影响打包）：$($_.Exception.Message)" -ForegroundColor Yellow
+}

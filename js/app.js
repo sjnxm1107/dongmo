@@ -181,6 +181,14 @@
       DM.store.takeSnapshotIfNeeded();
     } catch (e) { /* 快照失败不影响启动 */ }
 
+    // 老数据里同一条课存了两遍的话，init 时已经理过，这里说一声（不弹窗）
+    try {
+      var dupN = DM.store.takeDedupeNotice();
+      if (dupN) {
+        setTimeout(function () { DM.ui.toast('整理了 ' + dupN + ' 条重复课程'); }, 1500);
+      }
+    } catch (e) { /* 提示不出来不影响启动 */ }
+
     try {
       if (DM.rollover) DM.rollover();
     } catch (e) { /* 同上 */ }

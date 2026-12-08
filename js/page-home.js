@@ -97,16 +97,27 @@
   function tplCourseCard() {
     var list = todayCourses();
     var now = new Date();
+    var st = settings();
 
-    var rows = list.map(function (c) {
-      var st = DM.logic.courseStatus(c, settings(), now);
-      var span = DM.logic.courseSpan(c, settings());
+    // 已经上完的课不再占首页的位置（课程表页里还看得到）
+    var open = list.filter(function (c) {
+      return DM.logic.courseStatus(c, st, now) !== 'done';
+    });
+
+    var rows = open.map(function (c) {
+      var status = DM.logic.courseStatus(c, st, now);
+      var span = DM.logic.courseSpan(c, st);
       var time = span ? U.minToHHMM(span.start) : '';
       var state = '';
-      if (st === 'now') state = '<span class="tag tag--ok">进行中</span>';
-      else if (st === 'next') {
-        var mins = DM.logic.minutesUntil(c, settings(), now);
-        state = '<span class="tag">' + (mins >= 60 ? '还有 ' + Math.round(mins / 60) + ' 小时' : '还有 ' + mins + ' 分钟') + '</span>';
+      if (status === 'now') {
+        state = '<span class="tag tag--ok">进行中</span>';
+      } else {
+        var mins = DM.logic.minutesUntil(c, st, now);
+        if (mins > 0) {
+          state = '<span class="tag">' +
+            (mins >= 60 ? '还有 ' + Math.round(mins / 60) + ' 小时' : '还有 ' + mins + ' 分钟') +
+            '</span>';
+        }
       }
       return '<div class="crow">' +
         '<span class="crow__time">' + time + '</span>' +
@@ -116,17 +127,27 @@
         '</div>' + state + '</div>';
     }).join('');
 
-    if (!list.length) rows = '<div class="empty">今天没课。</div>';
+    if (!open.length) {
+      rows = list.length
+        ? '<div class="empty">今天的课上完了。</div>'
+        : '<div class="empty">今天没课。</div>';
+    }
 
-    var banner = DM.logic.courseBanner(courses(), settings(), now);
-    var bannerHtml = banner.state === 'none'
-      ? ''
-      : '<div class="card__now is-' + banner.state + '">' + U.esc(banner.text) + '</div>';
+    // 横幅只在真的「正在上」时出现。「下一节」列表里已经写清楚了，
+    // 两处都说同一节课，看着就像重复。
+    var banner = DM.logic.courseBanner(courses(), st, now);
+    var bannerHtml = banner.state === 'now'
+      ? '<div class="card__now is-now">' + U.esc(banner.text) + '</div>'
+      : '';
+
+    var headMeta = list.length
+      ? (open.length ? open.length + ' 节' : '已上完')
+      : '没课';
 
     return '<section class="card">' +
       '<div class="card__head">' +
       '<button type="button" class="card__title" data-go="courses">今日课程</button>' +
-      '<span class="card__meta">' + list.length + ' 节</span>' +
+      '<span class="card__meta">' + headMeta + '</span>' +
       '</div>' +
       bannerHtml +
       '<div class="card__body">' + rows + '</div>' +
@@ -271,6 +292,42 @@
     return '<div class="hsum">' + summary() + '</div>';
   }
 
+  /* ---------------- DeepSeek 谷峰期 ---------------- */
+
+  /** 一行小条：现在是低谷还是高峰、多久后切换。点一下看规则。 */
+  function tplPriceBar() {
+    if (!DM.price) return '';
+    var d = DM.price.describe(new Date());
+    return '<button type="button" class="pricebar' + (d.phase === 'peak' ? ' is-peak' : '') +
+      '" data-act="price-tip" title="点一下看计费规则">' +
+      '<span class="pricebar__dot"></span>' +
+      '<b>DeepSeek ' + U.esc(d.text) + '</b>' +
+      '<span class="pricebar__note">' + U.esc(d.note) + '</span>' +
+      '</button>';
+  }
+
+  var priceTimer = null;
+
+  /** 每 30 秒换一次那张小条的文字（跨过切换点时自己会变） */
+  function refreshPrice() {
+    if (!host) return;
+    var el = host.querySelector('.pricebar');
+    if (!el) return;
+    var box = document.createElement('div');
+    box.innerHTML = tplPriceBar();
+    var next = box.firstElementChild;
+    if (next && el.parentNode) el.parentNode.replaceChild(next, el);
+  }
+
+  function startPriceTick() {
+    if (priceTimer) return;
+    priceTimer = setInterval(refreshPrice, 30000);
+  }
+
+  function stopPriceTick() {
+    if (priceTimer) { clearInterval(priceTimer); priceTimer = null; }
+  }
+
   /* ---------------- 古诗条 ---------------- */
 
   function readLastQuote() {
@@ -376,6 +433,7 @@
     host.innerHTML =
       '<div class="home-top">' + tplDateBlock() + tplBrandSlot() + tplQuote() + '</div>' +
       tplDaySummary() +
+      tplPriceBar() +
       '<div class="home-grid">' +
       tplPlanCard() + tplCourseCard() + tplExamCard() + tplFitnessCard() +
       '</div>' +
@@ -441,6 +499,7 @@
 
   function mount(el) {
     host = el;
+    startPriceTick();
     if (el.__dmHomeBound) return;   // 同一切换回来时不再重复绑定
     el.__dmHomeBound = true;
 
@@ -486,6 +545,18 @@
         return;
       }
       if (actEl.dataset.act === 'add-body') { quickBody(); return; }
+      if (actEl.dataset.act === 'price-tip') {
+        var pd = DM.price.describe(new Date());
+        DM.ui.openModal({
+          title: 'DeepSeek 谷峰期',
+          body: '<p class="modal__text">工作日 <b>09:00–12:00</b>、<b>14:00–18:00</b> 是高峰（全价）；' +
+            '其余时间，以及周六、周日全天，是低谷（半价）。</p>' +
+            '<p class="modal__text dim" style="margin-top:8px">时间按北京时间算。现在：' +
+            U.esc(pd.text) + (pd.note ? '，' + U.esc(pd.note) : '') + '。</p>',
+          footer: '<button class="btn btn--primary" type="button" data-act="close">知道了</button>'
+        });
+        return;
+      }
     });
 
     el.addEventListener('keydown', function (e) {
@@ -516,7 +587,7 @@
   DM.page.home = {
     mount: mount,
     render: render,
-    unmount: function () { host = null; },
+    unmount: function () { host = null; stopPriceTick(); },
     _summary: summary
   };
 })(window);

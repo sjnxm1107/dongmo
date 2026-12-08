@@ -8,15 +8,20 @@
 
   var PREFIX = 'dongmo:';
   var VERSION = 1;
-  var SECTIONS = ['settings', 'courses', 'plans', 'fitness', 'body', 'ideas', 'exams'];
+  var SECTIONS = ['settings', 'courses', 'plans', 'fitness', 'body', 'ideas', 'exams', 'deleted'];
   var SNAP_KEEP = 7;
+  var TOMB_DAYS = 120;   // 删除记录保留天数：够两台设备都同步到就行
 
   var DEFAULT_SLOT_TIMES = [
     '08:00', '08:55', '10:00', '10:55', '14:00', '14:55',
     '16:00', '16:55', '19:00', '19:55', '20:50', '21:45'
   ];
 
-  var state = { settings: null, courses: [], plans: [], fitness: null, body: [], ideas: [], exams: [] };
+  var state = {
+    settings: null, courses: [], plans: [], fitness: null,
+    body: [], ideas: [], exams: [],
+    deleted: {}     // 删除记录（墓碑）：{ courses: { id: 删除时间 }, plans: {...}, ... }
+  };
   var meta = null;
   var listeners = [];
   var initialized = false;
@@ -327,6 +332,162 @@
     });
   }
 
+  /** 删除记录：{ 板块: { id: '时间' } }，只认合法时间字符串 */
+  function normalizeDeleted(raw) {
+    var out = {};
+    if (!U.isObj(raw)) return out;
+    Object.keys(raw).forEach(function (sec) {
+      if (!U.isObj(raw[sec])) return;
+      var m = {};
+      Object.keys(raw[sec]).forEach(function (id) {
+        var ts = raw[sec][id];
+        if (id && typeof ts === 'string' && ts) m[id] = ts;
+      });
+      if (Object.keys(m).length) out[sec] = m;
+    });
+    return out;
+  }
+
+  /**
+   * 同一门课的"业务指纹"。
+   * 同步合并时不能只认 id：两端各导入过一次课表，同一门课就是两条不同 id，
+   * 光看 id 会越同步越多。这里只认「同一时间、同一地点、同一位老师」，
+   * 周次和备注不参与——同一门课两次导入，周次经常写得不完全一样。
+   * 是不是真重复还要再看周次有没有交集（见 weekTouch）。
+   */
+  function courseKey(c) {
+    if (!c) return '';
+    return [
+      c.name || '', c.teacher || '', c.location || '',
+      c.day == null ? '' : c.day,
+      c.startSlot == null ? '' : c.startSlot,
+      c.endSlot == null ? '' : c.endSlot
+    ].join('|');
+  }
+
+  /** 两段周次有没有交集；任一方为空（每周）就算有 */
+  function weekTouch(a, b) {
+    var A = a && a.length ? a : null;
+    var B = b && b.length ? b : null;
+    if (!A || !B) return true;
+    for (var i = 0; i < A.length; i++) if (B.indexOf(A[i]) >= 0) return true;
+    return false;
+  }
+
+  /** 合并两段周次：有一边是「每周」，合起来还是「每周」 */
+  function unionWeeks(a, b) {
+    var A = a && a.length ? a : null;
+    var B = b && b.length ? b : null;
+    if (!A || !B) return [];
+    var m = {};
+    A.concat(B).forEach(function (w) { m[w] = 1; });
+    return Object.keys(m).map(Number).sort(function (x, y) { return x - y; });
+  }
+
+  /* ---------------- 删除记录（墓碑） ---------------- */
+
+  function tombstone(sec, id) {
+    if (!sec || !id) return;
+    if (!state.deleted[sec]) state.deleted[sec] = {};
+    state.deleted[sec][id] = U.nowIso();
+  }
+
+  function untombstone(sec, id) {
+    var m = state.deleted[sec];
+    if (!m) return;
+    delete m[id];
+    if (!Object.keys(m).length) delete state.deleted[sec];
+  }
+
+  function isTombstoned(sec, id) {
+    var m = state.deleted[sec];
+    return !!(m && id && m[id]);
+  }
+
+  /** 清掉太久以前的删除记录，免得无限长大 */
+  function pruneDeleted() {
+    var cut = Date.now() - TOMB_DAYS * 86400000;
+    var changed = false;
+    Object.keys(state.deleted).forEach(function (sec) {
+      var m = state.deleted[sec];
+      Object.keys(m).forEach(function (id) {
+        var t = Date.parse(m[id]);
+        if (!isFinite(t) || t < cut) { delete m[id]; changed = true; }
+      });
+      if (!Object.keys(m).length) { delete state.deleted[sec]; changed = true; }
+    });
+    if (changed) {
+      try { writeRaw('deleted', state.deleted); } catch (e) { /* 清不掉不影响用 */ }
+    }
+  }
+
+  /** 某个板块的列表（打卡记录在 fitness.logs 里，单独取） */
+  function listFor(sec) {
+    if (sec === 'logs') return (state.fitness && state.fitness.logs) || null;
+    return U.isArr(state[sec]) ? state[sec] : null;
+  }
+
+  /**
+   * 按 id 删一条，并留下删除记录。
+   * 返回被删的那条（撤销时原样塞回去），找不到返回 null。
+   */
+  function removeById(sec, id) {
+    var list = listFor(sec);
+    if (!list || !id) return null;
+    for (var i = 0; i < list.length; i++) {
+      if (list[i] && list[i].id === id) {
+        var item = list.splice(i, 1)[0];
+        tombstone(sec, id);
+        save(sec === 'logs' ? 'fitness' : sec);
+        save('deleted');
+        return item;
+      }
+    }
+    return null;
+  }
+
+  /** 撤销删除：清掉删除记录，按原位置放回去 */
+  function restoreById(sec, item, index) {
+    var list = listFor(sec);
+    if (!list || !item) return false;
+    untombstone(sec, item.id);
+    var at = (index == null || index < 0 || index > list.length) ? list.length : index;
+    list.splice(at, 0, item);
+    save(sec === 'logs' ? 'fitness' : sec);
+    save('deleted');
+    return true;
+  }
+
+  /** 本地课程去重：同一门课（同时间同地点，周次有交集）只留一条，周次取并集。返回删掉几条 */
+  function dedupeCourses() {
+    var kept = [];
+    var dropped = 0;
+    (state.courses || []).forEach(function (c) {
+      if (!c) return;
+      var hit = -1;
+      for (var i = 0; i < kept.length; i++) {
+        if (courseKey(kept[i]) === courseKey(c) && weekTouch(kept[i].weeks, c.weeks)) {
+          hit = i;
+          break;
+        }
+      }
+      if (hit < 0) { kept.push(c); return; }
+
+      // 合并：周次取并集，备注留长的那条
+      var first = kept[hit];
+      first.weeks = unionWeeks(first.weeks, c.weeks);
+      if (String(c.note || '').length > String(first.note || '').length) first.note = c.note;
+      dropped++;
+    });
+    if (dropped) {
+      state.courses = kept;
+      writeRaw('courses', state.courses);
+      meta.lastWriteAt = U.nowIso();
+      try { writeRaw('meta', meta); } catch (e) { /* 同上 */ }
+    }
+    return dropped;
+  }
+
   /* ---------------- 生命周期 ---------------- */
 
   function init() {
@@ -341,6 +502,8 @@
     state.body = normalizeBodyList(readRaw('body', []));
     state.ideas = normalizeIdeas(readRaw('ideas', []));
     state.exams = normalizeExams(readRaw('exams', []));
+    state.deleted = normalizeDeleted(readRaw('deleted', {}));
+    pruneDeleted();
 
     // 首次运行：把 seed.js 里的课程灌进来（只灌一次）
     if (!state.courses.length && !meta.seeded && U.isObj(root.DM_SEED)) {
@@ -359,8 +522,27 @@
       writeRaw('meta', meta);
     }
 
+    // 老数据里可能同一条课存了两遍（两端各导入过一次课表）。开局理一遍，
+    // 数量记在 meta 里，启动后提示一句，别让人以为课自己少了。
+    try {
+      var dup = dedupeCourses();
+      if (dup) {
+        meta.dedupeNotice = dup;
+        writeRaw('meta', meta);
+      }
+    } catch (e) { /* 清理失败不能挡住启动 */ }
+
     initialized = true;
     return state;
+  }
+
+  /** 取走「清理了几条重复课程」的提示（取完清空） */
+  function takeDedupeNotice() {
+    if (!meta || !meta.dedupeNotice) return 0;
+    var n = meta.dedupeNotice;
+    meta.dedupeNotice = 0;
+    try { writeRaw('meta', meta); } catch (e) { /* 无关紧要 */ }
+    return n;
   }
 
   function get(name) { return state[name]; }
@@ -400,7 +582,8 @@
       fitness: U.clone(state.fitness),
       body: U.clone(state.body),
       ideas: U.clone(state.ideas),
-      exams: U.clone(state.exams)
+      exams: U.clone(state.exams),
+      deleted: U.clone(state.deleted)
     };
   }
 
@@ -501,13 +684,38 @@
   }
 
   /**
-   * 只补本地没有的（按 id 判重）：两边的数据包互传时，不冲掉本地的改动。
-   * 注意：这边删掉的条目，如果对面那份里还有，会被加回来（没有删除记录）。
+   * 只补本地没有的：两边的数据包互传时，不冲掉本地的改动。
+   * - 按 id 判重，并按业务指纹判重（课程）
+   * - 对面删过的（删除记录里有）这边也删，这边删过的不再加回来
    * 返回各板块补了多少条。
    */
   function mergeData(remote) {
-    var added = { courses: 0, plans: 0, body: 0, ideas: 0, exams: 0, logs: 0, weekPlan: 0 };
+    var added = {
+      courses: 0, plans: 0, body: 0, ideas: 0, exams: 0,
+      logs: 0, weekPlan: 0, removed: 0
+    };
     if (!U.isObj(remote)) return added;
+
+    var touched = {};
+
+    // 1) 先把对面删过的条目在这边删掉，并记进本地删除记录。
+    //    没有这一步，一台删掉的课会被另一台的整份数据「复活」。
+    var remoteDel = normalizeDeleted(remote.deleted);
+    Object.keys(remoteDel).forEach(function (sec) {
+      var ids = Object.keys(remoteDel[sec]);
+      if (!ids.length) return;
+      var list = listFor(sec);
+      if (list) {
+        for (var i = list.length - 1; i >= 0; i--) {
+          if (list[i] && remoteDel[sec][list[i].id]) {
+            list.splice(i, 1);
+            added.removed++;
+            touched[sec] = 1;
+          }
+        }
+      }
+      ids.forEach(function (id) { tombstone(sec, id); });
+    });
 
     function seenOf(list) {
       var m = {};
@@ -515,25 +723,50 @@
       return m;
     }
 
-    function addAll(list, normalized, bucket) {
+    /**
+     * 把对面多出来的补进来：
+     * - 本地删除记录里有的，不加（那是这边主动删的）
+     * - 给了 keyFn 的，按业务指纹判重（同一门课两端 id 不同也只留一条）
+     */
+    function addAll(list, normalized, bucket, sec, keyFn, sameFn) {
       var seen = seenOf(list);
+      var seenKey = {};
+      if (keyFn) (list || []).forEach(function (x) { if (x) seenKey[keyFn(x)] = true; });
+
       (normalized || []).forEach(function (x) {
         if (!x || !x.id || seen[x.id]) return;
+        if (isTombstoned(sec, x.id)) return;
+        if (keyFn) {
+          var k = keyFn(x);
+          if (!sameFn) {
+            if (seenKey[k]) return;
+            seenKey[k] = true;
+          } else {
+            // 有更细的判重（课程的周次交集）时，不能只按指纹一刀切
+            var dup = false;
+            for (var i = 0; i < list.length; i++) {
+              if (list[i] && sameFn(list[i], x)) { dup = true; break; }
+            }
+            if (dup) return;
+          }
+        }
         list.push(x);
         seen[x.id] = true;
         added[bucket]++;
+        touched[sec] = 1;
       });
     }
 
-    addAll(state.courses, normalizeCourses(remote.courses), 'courses');
-    addAll(state.plans, normalizePlans(remote.plans), 'plans');
-    addAll(state.body, normalizeBodyList(remote.body), 'body');
-    addAll(state.ideas, normalizeIdeas(remote.ideas), 'ideas');
-    addAll(state.exams, normalizeExams(remote.exams), 'exams');
+    addAll(state.courses, normalizeCourses(remote.courses), 'courses', 'courses', courseKey,
+      function (a, b) { return courseKey(a) === courseKey(b) && weekTouch(a.weeks, b.weeks); });
+    addAll(state.plans, normalizePlans(remote.plans), 'plans', 'plans');
+    addAll(state.body, normalizeBodyList(remote.body), 'body', 'body');
+    addAll(state.ideas, normalizeIdeas(remote.ideas), 'ideas', 'ideas');
+    addAll(state.exams, normalizeExams(remote.exams), 'exams', 'exams');
 
     if (U.isObj(remote.fitness)) {
       var rf = normalizeFitness(remote.fitness);
-      addAll(state.fitness.logs, rf.logs, 'logs');
+      addAll(state.fitness.logs, rf.logs, 'logs', 'logs');
 
       // 周计划：只补「这边还是空的」那些天
       for (var d = 1; d <= 7; d++) {
@@ -543,21 +776,26 @@
         if (mine && mine.exercises && mine.exercises.length) continue;
         state.fitness.weekPlan[d] = theirs;
         added.weekPlan++;
+        touched.fitness = 1;
       }
     }
 
-    if (added.courses) writeRaw('courses', state.courses);
-    if (added.plans) writeRaw('plans', state.plans);
-    if (added.body) writeRaw('body', state.body);
-    if (added.ideas) writeRaw('ideas', state.ideas);
-    if (added.exams) writeRaw('exams', state.exams);
-    if (added.logs || added.weekPlan) writeRaw('fitness', state.fitness);
+    // 2) 合并完顺手把本地历史重复理一遍（不写删除记录，免得两端互相删）
+    try { dedupeCourses(); } catch (e) { /* 不挡合并 */ }
+
+    Object.keys(touched).forEach(function (sec) {
+      try {
+        writeRaw(sec === 'logs' ? 'fitness' : sec, sec === 'logs' ? state.fitness : state[sec]);
+      } catch (e) { /* 单个板块写失败不影响其他 */ }
+    });
+    try { writeRaw('deleted', state.deleted); } catch (e) { /* 同上 */ }
 
     meta.lastWriteAt = U.nowIso();
     try { writeRaw('meta', meta); } catch (e) { /* 同上 */ }
     emit('all');
     return added;
   }
+
   function applyAll(data) {
     state.settings = normalizeSettings(data.settings);
     state.courses = normalizeCourses(data.courses);
@@ -566,6 +804,9 @@
     state.body = normalizeBodyList(data.body);
     state.ideas = normalizeIdeas(data.ideas);
     state.exams = normalizeExams(data.exams);
+    // 整份替换：删除记录也换成包里那份；老包没有就清空，
+    // 否则旧的删除记录会把新导入的同 id 条目误杀。
+    state.deleted = normalizeDeleted(data.deleted);
 
     writeRaw('settings', state.settings);
     writeRaw('courses', state.courses);
@@ -574,6 +815,7 @@
     writeRaw('body', state.body);
     writeRaw('ideas', state.ideas);
     writeRaw('exams', state.exams);
+    writeRaw('deleted', state.deleted);
     meta.lastWriteAt = U.nowIso();
     try { writeRaw('meta', meta); } catch (e) { /* 同上 */ }
     emit('all');
@@ -582,7 +824,7 @@
   /* ---------------- 测试用 ---------------- */
 
   function reset() {
-    state = { settings: null, courses: [], plans: [], fitness: null, body: [], ideas: [], exams: [] };
+    state = { settings: null, courses: [], plans: [], fitness: null, body: [], ideas: [], exams: [], deleted: {} };
     meta = null;
     initialized = false;
     listeners = [];
@@ -613,6 +855,15 @@
     importPreview: importPreview,
     applyAll: applyAll,
     mergeData: mergeData,
+    removeById: removeById,
+    restoreById: restoreById,
+    isTombstoned: isTombstoned,
+    tombstone: tombstone,
+    untombstone: untombstone,
+    courseKey: courseKey,
+    dedupeCourses: dedupeCourses,
+    takeDedupeNotice: takeDedupeNotice,
+    normalizeDeleted: normalizeDeleted,
     countOf: countOf,
     metaInfo: metaInfo,
     reset: reset,

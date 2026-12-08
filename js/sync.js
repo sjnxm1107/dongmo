@@ -9,12 +9,14 @@
   var DM = root.DM = root.DM || {};
   var U = DM.util;
 
-  var ENDPOINT = 'https://dongmo-app.netlify.app/.netlify/functions/sync';
+  var ENDPOINT = 'https://1554228611-ecunhbfhx3.ap-guangzhou.tencentscf.com/';
+  // 以前放在 Netlify 的地址：第一次在新地址拉不到数据时，从这儿搬一次
+  var LEGACY = 'https://dongmo-app.netlify.app/.netlify/functions/sync';
   var KEY = 'dongmo:sync';
   var PUSH_DELAY = 2500;
   var TIMEOUT = 15000;
 
-  var SECTIONS = ['settings', 'courses', 'plans', 'fitness', 'body', 'ideas', 'exams'];
+  var SECTIONS = ['settings', 'courses', 'plans', 'fitness', 'body', 'ideas', 'exams', 'deleted'];
 
   var applying = false;     // 正在把云端数据写进本地，期间不要反推
   var pushTimer = null;
@@ -34,43 +36,20 @@
     try { localStorage.setItem(KEY, JSON.stringify(o)); } catch (e) { /* 忽略 */ }
   }
 
-  function mode() { return cfg().mode === 'lan' ? 'lan' : 'cloud'; }
+  function mode() { return 'cloud'; }
 
-  /** 是不是跑在 Android 的 App 里（那时 localhost 指的是手机自己，不能当默认值） */
-  function isAndroidApp() {
-    var ua = String((root.navigator && root.navigator.userAgent) || '');
-    return /Android/i.test(ua) && /^file:$/.test(String(root.location && root.location.protocol || ''));
-  }
-
-  /** 局域网模式下的接口地址：优先用手填的，其次当前页面的同源地址，最后本机 8899 */
-  function lanEndpoint() {
-    var c = cfg();
-    if (c.lanUrl) return String(c.lanUrl).replace(/\/+$/, '') + '/api/data';
-    var host = String((root.location && root.location.hostname) || '');
-    if (root.location && /^https?:$/.test(root.location.protocol)) {
-      // 电脑端页面是 exe 自己托管的（127.0.0.1:8712），同步服务在 8899
-      if (host === '127.0.0.1' || host === 'localhost') return 'http://localhost:8899/api/data';
-      return root.location.origin + '/api/data';
-    }
-    // 手机 App 里必须手填电脑的地址——填了 localhost 只会连到手机自己
-    if (isAndroidApp()) return '';
-    return 'http://localhost:8899/api/data';
-  }
-
-  /** 只显示主机名和端口，方便在设置里一眼看出连的是哪儿 */
+  /** 只显示主机名，方便在设置里一眼看出连的是哪儿 */
   function endpointLabel() {
-    var ep = endpoint();
-    if (!ep) return '还没填地址';
-    var m = /^https?:\/\/([^/]+)/.exec(ep);
-    return m ? m[1] : ep;
+    var m = /^https?:\/\/([^/]+)/.exec(ENDPOINT);
+    return m ? m[1] : ENDPOINT;
   }
 
-  function endpoint() { return mode() === 'lan' ? lanEndpoint() : ENDPOINT; }
+  function endpoint() { return ENDPOINT; }
 
+  /** 配过口令就算能用；on 只是用户手动关掉的开关 */
   function ready() {
     var c = cfg();
-    if (!c.on) return false;
-    if (c.mode === 'lan') return !!lanEndpoint();
+    if (c.on === false) return false;
     return !!(c.token && c.token.length >= 12);
   }
 
@@ -78,34 +57,24 @@
     var c = cfg();
     if (opts.token !== undefined) c.token = String(opts.token || '').trim();
     if (opts.on !== undefined) c.on = !!opts.on;
-    if (opts.mode !== undefined) c.mode = opts.mode === 'lan' ? 'lan' : 'cloud';
-    if (opts.lanUrl !== undefined) c.lanUrl = String(opts.lanUrl || '').trim();
     saveCfg(c);
     return c;
   }
 
   function statusText() {
     var c = cfg();
-    if (c.mode === 'lan') {
-      var label = endpointLabel();
-      if (!label || label === '还没填地址') return '局域网：还没填电脑地址';
-      if (!c.on) return '局域网：关着（' + label + '）';
-      return '局域网 ' + label + ' · ' + (c.lastAt
-        ? '上次同步 ' + (U.fmtWhen ? U.fmtWhen(c.lastAt) : c.lastAt)
-        : '还没同步过');
-    }
     if (!c.token) return '还没填口令';
-    if (!c.on) return '已关闭';
+    if (c.on === false) return '同步已关闭';
     if (!c.lastAt) return '还没同步过';
     return '上次同步 ' + (U.fmtWhen ? U.fmtWhen(c.lastAt) : c.lastAt);
   }
 
   /* ---------------- 网络 ---------------- */
 
-  function call(method, body) {
+  function callAt(url, method, body) {
     var c = cfg();
     var opt = { method: method, headers: {}, cache: 'no-store' };
-    if (mode() === 'cloud' && c.token) opt.headers.Authorization = 'Bearer ' + c.token;
+    if (c.token) opt.headers.Authorization = 'Bearer ' + c.token;
     if (body) {
       opt.headers['Content-Type'] = 'application/json';
       opt.body = JSON.stringify(body);
@@ -115,7 +84,7 @@
     if (ctrl) opt.signal = ctrl.signal;
     var timer = setTimeout(function () { if (ctrl) ctrl.abort(); }, TIMEOUT);
 
-    return fetch(endpoint(), opt).then(function (res) {
+    return fetch(url, opt).then(function (res) {
       clearTimeout(timer);
       return res.text().then(function (t) {
         var j = null;
@@ -127,6 +96,8 @@
       throw err;
     });
   }
+
+  function call(method, body) { return callAt(endpoint(), method, body); }
 
   /** 数一下一份数据里一共有多少条记录（课程/计划/身体/拾念/考试/打卡） */
   function totalOf(data) {
@@ -249,6 +220,20 @@
     return push(true).then(function () { return true; });
   }
 
+  var legacyTried = false;
+
+  /** 新地址还是空的：去旧地址（Netlify）捞一份，合进来再推上去 */
+  function pullLegacy() {
+    if (legacyTried) return Promise.resolve(false);
+    legacyTried = true;
+    return callAt(LEGACY, 'GET').then(function (res) {
+      if (res.status !== 200 || !res.json || !res.json.data) return false;
+      try { DM.store.mergeData(res.json.data); } catch (e) { return false; }
+      DM.ui.toast('从旧地址搬过来一份，正在推上去');
+      return push(true).then(function () { return true; });
+    }).catch(function () { return false; });
+  }
+
   /** manual=true 时是用户点的按钮，会把"没有更新"也说出来 */
   function pull(manual) {
     if (!ready()) {
@@ -257,8 +242,12 @@
     }
     return call('GET').then(function (res) {
       if (res.status === 404) {
-        if (manual) DM.ui.toast('云端还没有数据，点「推到云端」先传一份');
-        return false;
+        // 新地址还没有数据：可能刚从旧地址搬过来，去捞一次
+        return pullLegacy().then(function (moved) {
+          if (moved) return true;
+          if (manual) DM.ui.toast('云端还没有数据，点「推到云端」先传一份');
+          return false;
+        });
       }
       if (res.status !== 200 || !res.json) {
         throw new Error((res.json && res.json.error) || ('HTTP ' + res.status));
@@ -327,13 +316,9 @@
   /* ---------------- 启动 ---------------- */
 
   /**
-   * 打开软件时自动接上：桌面版默认走「本机 8899」，配过就别动用户的设置。
+   * 打开软件时自动接上：配过口令就开跑，不用用户点任何东西。
    */
   function autoStart() {
-    var c = cfg();
-    if (!c.mode && DM.shell && DM.shell.isDesktop && DM.shell.isDesktop()) {
-      configure({ mode: 'lan', on: true });
-    }
     if (ready()) start();
   }
 
@@ -346,7 +331,18 @@
     });
     setInterval(function () {
       if (!document.hidden && ready()) pull(false);
-    }, 120000);
+    }, 60000);
+  }
+
+  /** 一次到位：先拉（会自动合并），再把本机这份推上去 */
+  function syncNow(manual) {
+    if (!ready()) {
+      if (manual) DM.ui.toast('先填口令并打开同步');
+      return Promise.resolve(false);
+    }
+    return pull(manual).then(function () {
+      return push(manual);
+    });
   }
 
   DM.sync = {
@@ -359,6 +355,7 @@
     statusText: statusText,
     push: push,
     pull: pull,
+    syncNow: syncNow,
     start: start,
     autoStart: autoStart,
     _cfg: cfg,

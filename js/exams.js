@@ -167,12 +167,11 @@
     for (var i = 0; i < list.length; i++) if (list[i].id === id) { idx = i; break; }
     if (idx < 0) return;
 
-    var removed = list.splice(idx, 1)[0];
-    DM.store.save('exams');
+    var removed = DM.store.removeById('exams', id);
+    if (!removed) return;
     afterChange();
     DM.ui.undo('已删掉这场考试', function () {
-      exams().splice(idx, 0, removed);
-      DM.store.save('exams');
+      DM.store.restoreById('exams', removed, idx);
       afterChange();
     });
   }

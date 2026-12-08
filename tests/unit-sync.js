@@ -1,7 +1,7 @@
 /* 冬墨 · 同步模块测试（Node）
  * 跑法：node tests/unit-sync.js
  * 不碰网络：fetch / localStorage 都是替身。
- * 主要验「两种同步方式的地址和请求头对不对」——浏览器里点按钮走的就是这段。
+ * 局域网同步已经去掉，这里只验云端这一条路。
  */
 'use strict';
 
@@ -30,7 +30,9 @@ globalThis.fetch = function (url, opt) {
   });
   return Promise.resolve({
     status: 200,
-    text: () => Promise.resolve(JSON.stringify({ ok: true, savedAt: '2026-12-06T07:00:00.000Z', version: '1.16.0', data: {} }))
+    text: () => Promise.resolve(JSON.stringify({
+      ok: true, savedAt: '2026-12-06T07:00:00.000Z', version: '1.18.0', data: {}
+    }))
   });
 };
 
@@ -43,7 +45,7 @@ require(path.join(JS, 'sync.js'));
 const DM = globalThis.DM;
 const S = DM.store;
 const SY = DM.sync;
-const CLOUD = 'https://dongmo-app.netlify.app/.netlify/functions/sync';
+const CLOUD = 'https://1554228611-ecunhbfhx3.ap-guangzhou.tencentscf.com/';
 
 DM.ui = { toast() {}, confirm: () => Promise.resolve(false) };
 
@@ -58,62 +60,32 @@ function reset() {
   S.reset();
   S.init();
   calls.length = 0;
-  globalThis.location = { protocol: 'file:', origin: 'null' };
 }
 
-t('默认是云同步，地址是线上函数', () => {
+t('只有云同步一条路，地址是腾讯云函数', () => {
   reset();
   eq(SY.mode(), 'cloud');
   eq(SY.endpoint(), CLOUD);
 });
 
-t('切到局域网后，file:// 打开默认找 localhost:8899', () => {
+t('口令至少 12 位才启用；关掉后不启用', () => {
   reset();
-  SY.configure({ mode: 'lan', on: true, lanUrl: '' });
-  eq(SY.mode(), 'lan');
-  eq(SY.endpoint(), 'http://localhost:8899/api/data');
-});
-
-t('局域网地址可以手填，末尾斜杠会被吃掉', () => {
-  reset();
-  SY.configure({ mode: 'lan', on: true, lanUrl: 'http://192.168.0.107:8899/' });
-  eq(SY.endpoint(), 'http://192.168.0.107:8899/api/data');
-});
-
-t('页面是 http 时直接用同源地址', () => {
-  reset();
-  globalThis.location = { protocol: 'http:', origin: 'http://192.168.0.107:8899' };
-  SY.configure({ mode: 'lan', on: true, lanUrl: '' });
-  eq(SY.endpoint(), 'http://192.168.0.107:8899/api/data');
-});
-
-t('局域网模式不需要口令；云模式要 12 位', () => {
-  reset();
-  SY.configure({ mode: 'lan', on: true, lanUrl: '' });
-  eq(SY.ready(), true);
-  SY.configure({ mode: 'cloud', on: true, token: 'short' });
+  SY.configure({ token: 'short', on: true });
   eq(SY.ready(), false);
-  SY.configure({ mode: 'cloud', on: true, token: '0123456789abc' });
+  SY.configure({ token: '0123456789abc', on: true });
   eq(SY.ready(), true);
   SY.configure({ on: false });
   eq(SY.ready(), false);
 });
 
-t('推送是「先 GET 合并、再 PUT」，局域网不带鉴权头', async () => {
+t('推送是「先 GET 合并、再 PUT」，带鉴权头', async () => {
   reset();
-  SY.configure({ mode: 'lan', on: true, lanUrl: 'http://192.168.0.107:8899' });
+  SY.configure({ token: '0123456789abc', on: true });
   const ok1 = await SY.push(true);
   eq(ok1, true);
   eq(calls.length, 2, '先拉后推，两次请求');
   eq(calls[0].method, 'GET', '第一次是 GET（把云端有的合进来）');
   eq(calls[1].method, 'PUT');
-  eq(calls[1].url, 'http://192.168.0.107:8899/api/data');
-  eq(calls[1].headers.Authorization, undefined, '局域网不该带鉴权头');
-
-  calls.length = 0;
-  SY.configure({ mode: 'cloud', on: true, token: '0123456789abc' });
-  await SY.push(true);
-  eq(calls[0].url, CLOUD);
   eq(calls[1].url, CLOUD);
   eq(calls[1].headers.Authorization, 'Bearer 0123456789abc');
   const sent = JSON.parse(calls[1].body);
@@ -128,13 +100,29 @@ t('没开同步时推送直接返回 false，不发请求', async () => {
   eq(calls.length, 0);
 });
 
-t('拉取也是 PUT/GET 成对，局域网拉的是 /api/data', async () => {
+t('拉取只发一次 GET', async () => {
   reset();
-  SY.configure({ mode: 'lan', on: true, lanUrl: 'http://192.168.0.107:8899' });
+  SY.configure({ token: '0123456789abc', on: true });
   await SY.pull(true);
   eq(calls.length, 1);
   eq(calls[0].method, 'GET');
-  eq(calls[0].url, 'http://192.168.0.107:8899/api/data');
+  eq(calls[0].url, CLOUD);
+});
+
+t('「立即同步」是先拉后推，一步到位', async () => {
+  reset();
+  SY.configure({ token: '0123456789abc', on: true });
+  await SY.syncNow(true);
+  const methods = calls.map((c) => c.method);
+  eq(methods, ['GET', 'GET', 'PUT'], '拉一次，推之前再合一次');
+  eq(calls[calls.length - 1].headers.Authorization, 'Bearer 0123456789abc');
+});
+
+t('默认就是开着的：配好口令直接能用', () => {
+  reset();
+  // 用户只填口令，不点任何开关
+  SY.configure({ token: '0123456789abc' });
+  eq(SY.ready(), true);
 });
 
 (async () => {

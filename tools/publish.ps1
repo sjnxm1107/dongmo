@@ -1,4 +1,4 @@
-﻿# 冬墨 · 发版脚本
+# 冬墨 · 发版脚本
 #
 # 做四件事：
 #   1. 按 js/settings.js 里的版本号和 docs/CHANGELOG.md 的更新说明，生成版本清单
@@ -12,7 +12,10 @@
 #
 param(
   [switch]$SkipDeploy,
-  [string]$RuntimeDir = 'D:\5_程序\5.4_自开发软件\冬墨\运行'
+  [string]$RuntimeDir = 'D:\5_程序\5.4_自开发软件\冬墨\运行',
+  # 低于这个 versionCode 的客户端必须更新（0 = 不强制）。
+  # 例：-ForceBelow 11701200
+  [long]$ForceBelow = 0
 )
 
 $ErrorActionPreference = 'Stop'
@@ -147,10 +150,93 @@ $json = $feed | ConvertTo-Json -Depth 4
 [System.IO.File]::WriteAllText((Join-Path $siteDir 'version.js'),
   ('DM.remoteVersion = ' + $json + ';' + "`n"), (New-Object System.Text.UTF8Encoding($false)))
 
+# ---------- 2.5 新更新框架的清单（manifest.json / manifest.js） ----------
+# 三端共用一份：versionCode 比大小、稳定/测试两条渠道、强制更新线、包地址。
+# versionCode 公式必须和 js/settings.js、APK 构建脚本一致：
+#   major*10000000 + minor*100000 + patch*100   （1.17.12 → 11701200）
+
+function Get-VersionCode([string]$v) {
+  $p = $v -split '\.'
+  $a = 0; $b = 0; $c = 0
+  if ($p.Length -gt 0) { [void][int]::TryParse($p[0], [ref]$a) }
+  if ($p.Length -gt 1) { [void][int]::TryParse($p[1], [ref]$b) }
+  if ($p.Length -gt 2) { [void][int]::TryParse($p[2], [ref]$c) }
+  return ([long]$a * 10000000 + [long]$b * 100000 + [long]$c * 100)
+}
+
+$vcode = Get-VersionCode $version
+$isTest = ($version -match '(?i)beta|alpha|rc')
+
+# APK 一起发（build\apk 或 release 里有就带上）
+$apkName = "dongmo-$version.apk"
+$apkFile = $null
+foreach ($cand in @(
+  (Join-Path $root "build\apk\$apkName"),
+  (Join-Path $root "build\apk\冬墨-$version.apk"),
+  (Join-Path $root "release\$apkName")
+)) {
+  if (Test-Path $cand) { $apkFile = $cand; break }
+}
+$apkSize = 0
+$apkSha = $null
+if ($apkFile) {
+  Copy-Item $apkFile (Join-Path $siteDir $apkName) -Force
+  $apkSize = (Get-Item (Join-Path $siteDir $apkName)).Length
+  $apkSha = (Get-FileHash (Join-Path $siteDir $apkName) -Algorithm SHA256).Hash.ToLower()
+  Step ("APK " + [Math]::Round($apkSize / 1MB, 1) + " MB")
+} else {
+  Step '这版没有 APK（只发网页/桌面）'
+}
+
+$entry = [ordered]@{
+  versionCode            = $vcode
+  versionName            = $version
+  releaseDate            = $date
+  notes                  = $notes
+  web                    = 'dongmo-latest.zip'
+  webSize                = (Get-Item $appZip).Length
+  webSha256              = (Get-FileHash $appZip -Algorithm SHA256).Hash.ToLower()
+  apk                    = $(if ($apkFile) { $apkName } else { $null })
+  apkSize                = $apkSize
+  apkSha256              = $apkSha
+  forceInstallLessVersion = $ForceBelow
+  isStable               = (-not $isTest)
+}
+
+# 发测试版时，稳定渠道要保留线上上一版，别把正式用户挡在门外
+$prevStable = $null
+if ($isTest) {
+  try {
+    $prev = Invoke-RestMethod -Uri "$siteUrl/manifest.json?t=$([DateTimeOffset]::UtcNow.ToUnixTimeSeconds())" -TimeoutSec 15
+    if ($prev -and $prev.channels -and $prev.channels.stable) { $prevStable = $prev.channels.stable }
+  } catch { }
+}
+
+$manifest = [ordered]@{
+  manifestVersion = 2
+  app             = 'dongmo'
+  packageName     = 'com.sjnxm.dongmo'
+  generatedAt     = (Get-Date).ToString('o')
+  channels        = [ordered]@{
+    stable = $(if ($isTest) { $prevStable } else { $entry })
+    test   = $(if ($isTest) { $entry } else { $null })
+  }
+  sources         = @($siteUrl + '/')
+}
+$mJson = $manifest | ConvertTo-Json -Depth 8
+[System.IO.File]::WriteAllText((Join-Path $siteDir 'manifest.json'), $mJson, (New-Object System.Text.UTF8Encoding($false)))
+[System.IO.File]::WriteAllText((Join-Path $siteDir 'manifest.js'),
+  ('DM.remoteManifest = ' + $mJson + ';' + "`n"), (New-Object System.Text.UTF8Encoding($false)))
+Step ("清单 versionCode " + $vcode + $(if ($isTest) { "（测试版）" } else { "（稳定版）" }))
+
 $headers = @(
   '/version.json',
   '  Cache-Control: no-store',
   '/version.js',
+  '  Cache-Control: no-store',
+  '/manifest.json',
+  '  Cache-Control: no-store',
+  '/manifest.js',
   '  Cache-Control: no-store',
   '/dongmo-latest.zip',
   '  Cache-Control: no-store'
@@ -166,43 +252,37 @@ Step ("整站包 " + [Math]::Round((Get-Item $deployZip).Length / 1KB) + " KB")
 if ($SkipDeploy) {
   Step '跳过上传（-SkipDeploy）'
 } else {
-  $cfgPath = Join-Path $env:APPDATA 'netlify\Config\config.json'
-  if (-not (Test-Path $cfgPath)) { Fail '没找到 Netlify 的登录信息（%APPDATA%\netlify\Config\config.json）' }
-  $cfg = Get-Content $cfgPath -Raw | ConvertFrom-Json
-  $token = $null
-  foreach ($u in $cfg.users.PSObject.Properties) { if ($u.Value.auth -and $u.Value.auth.token) { $token = $u.Value.auth.token } }
-  if (-not $token) { Fail 'Netlify 登录信息里没有 token' }
-  $h = @{ Authorization = "Bearer $token" }
+  # 换到腾讯云 COS：Netlify 免费额度用完就锁死部署，这里不再碰它
+  $py = 'C:\Users\24426\.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\python\python.exe'
+  if (-not (Test-Path $py)) { Fail '找不到 python（上传要用）' }
 
-  # 必须走 CLI：云同步的函数只有 CLI 的 --functions 能带上，
-  # 用 API 直传 zip 会把函数丢掉（旧的部署里没有函数，同步就 404）。
-  $nodeExe = 'C:\Users\24426\.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\node\bin\node.exe'
-  $pnpmMjs = 'C:\Users\24426\.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\pnpm\bin\pnpm.mjs'
-  if (-not (Test-Path $nodeExe) -or -not (Test-Path $pnpmMjs)) { Fail '找不到本机的 node/pnpm（打包发版要用）' }
+  $env:TENCENTCLOUD_SECRET_ID = [Environment]::GetEnvironmentVariable('TENCENTCLOUD_SECRET_ID', 'User')
+  $env:TENCENTCLOUD_SECRET_KEY = [Environment]::GetEnvironmentVariable('TENCENTCLOUD_SECRET_KEY', 'User')
+  if (-not $env:TENCENTCLOUD_SECRET_ID) { Fail '用户环境变量里没有 TENCENTCLOUD_SECRET_ID' }
 
-  Step '上传到 Netlify（带云同步函数）…'
-  $env:PATH = (Split-Path -Parent $nodeExe) + ';' + $env:PATH
-  $env:npm_config_registry = 'https://registry.npmmirror.com'
-  $env:NETLIFY_AUTH_TOKEN = $token
-  $fnDir = Join-Path $root 'netlify\functions'
-  $cliArgs = @(
-    $pnpmMjs, '--package=netlify-cli@17', 'dlx', 'netlify', 'deploy', '--prod',
-    '--dir', $siteDir, '--functions', $fnDir,
-    '--site', $siteId, '--message', "v$version"
-  )
-  & $nodeExe @cliArgs 2>&1 | Select-Object -Last 8 | ForEach-Object { Step $_ }
-  # 注意：netlify-cli 成功时也可能返回 1，所以不判退出码，靠下面回读版本确认
+  Step '上传到腾讯云 COS…'
+  $outLog = Join-Path $build 'deploy-cos.log'
+  $errLog = $outLog + '.err'
+  $cosArgs = @((Join-Path $root 'tools\deploy-cos.py'), '--site', $siteDir)
+  $p = Start-Process -FilePath $py -ArgumentList $cosArgs -Wait -NoNewWindow `
+        -RedirectStandardOutput $outLog -RedirectStandardError $errLog -PassThru
+  if (Test-Path $outLog) { Get-Content $outLog -Tail 6 | ForEach-Object { Step $_ } }
+  if ($p.ExitCode -ne 0) {
+    if (Test-Path $errLog) { Get-Content $errLog -Tail 8 | ForEach-Object { Step $_ } }
+    Fail '上传失败，看 build\deploy-cos.log'
+  }
 
-  Step '回读线上版本…'
+  Step '回读线上清单…'
+  $manifestUrl = 'https://dongmo-1554228611.cos.ap-guangzhou.myqcloud.com/manifest.json'
   $ok = $false
-  for ($i = 0; $i -lt 10; $i++) {
+  for ($i = 0; $i -lt 6; $i++) {
     try {
-      $live = Invoke-RestMethod -Uri "$siteUrl/version.json?t=$([DateTimeOffset]::UtcNow.ToUnixTimeSeconds())" -TimeoutSec 25
-      if ($live.version -eq $version) { $ok = $true; break }
+      $live = Invoke-RestMethod -Uri ($manifestUrl + '?t=' + [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()) -TimeoutSec 25
+      if ($live.channels.stable.versionName -eq $version) { $ok = $true; break }
     } catch { }
     Start-Sleep -Seconds 3
   }
-  if ($ok) { Step ("线上已是 v$version") } else { Step '线上回读没对上，等下自己刷新看一眼' }
+  if ($ok) { Step ("线上已是 v" + $version) } else { Step '回读没对上，稍后自己刷新看一眼' }
 }
 
 # ---------- 4. 同步本地运行副本 ----------
@@ -220,6 +300,7 @@ $ps1 = Get-Content (Join-Path $root 'launcher\tools\update.ps1') -Raw -Encoding 
 Step ("本地副本已同步到 v$version：" + $RuntimeDir)
 
 Write-Host ''
-Write-Host "站点：$siteUrl" -ForegroundColor Green
-Write-Host ("版本清单：$siteUrl/version.json")
+Write-Host "站点：https://dongmo-1554228611.cos-website.ap-guangzhou.myqcloud.com" -ForegroundColor Green
+Write-Host "版本清单：https://dongmo-1554228611.cos.ap-guangzhou.myqcloud.com/manifest.json"
+Write-Host "同步接口：https://1554228611-ecunhbfhx3.ap-guangzhou.tencentscf.com/"
 Write-Host ''

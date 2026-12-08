@@ -39,34 +39,60 @@ print('ok')
   & $py $tmp 2>&1 | Out-Null
 }
 
-# 重新同步页面文件到 打包\桌面版\web\（PyInstaller 从这里取）
+# 重新同步页面文件到 打包\桌面版\web\（PyInstaller 不打包它，打包后放到 exe 旁边）
 $web = Join-Path $proj 'web'
 if (Test-Path $web) { Remove-Item $web -Recurse -Force }
 New-Item -ItemType Directory -Force -Path $web | Out-Null
-Copy-Item (Join-Path $run 'index.html') $web -Force
-Copy-Item (Join-Path $run 'manifest.webmanifest') $web -Force
-foreach ($d in 'css','js','assets') { Copy-Item (Join-Path $run $d) (Join-Path $web $d) -Recurse -Force }
+Copy-Item (Join-Path $root 'index.html') $web -Force
+Copy-Item (Join-Path $root 'manifest.webmanifest') $web -Force
+foreach ($d in 'css','js','assets') { Copy-Item (Join-Path $root $d) (Join-Path $web $d) -Recurse -Force }
 
 foreach ($d in @($work, $dist)) { if (Test-Path $d) { Remove-Item $d -Recurse -Force } }
 New-Item -ItemType Directory -Force -Path $work, $dist, $out | Out-Null
 
 Write-Host 'PyInstaller 打包中（一两分钟）…'
-& $py -m PyInstaller --noconfirm --clean --onefile --noconsole `
+# 用 --onedir：单文件包每次启动都要把二十多 MB 解压到临时目录，冷启动要 3–5 秒。
+# 目录模式启动不背包，页面文件也放在 exe 旁边，更新只换 web 目录。
+& $py -m PyInstaller --noconfirm --clean --onedir --noconsole `
   --name '冬墨' `
   --icon $ico `
-  --add-data ((Join-Path $proj 'web') + ';web') `
   --hidden-import clr `
   --hidden-import webview.platforms.edgechromium `
   --workpath $work --distpath $dist --specpath $work `
   (Join-Path $proj 'main.py') 2>&1 | Select-Object -Last 6
 
-$exe = Join-Path $dist '冬墨.exe'
-if (-not (Test-Path $exe)) { throw '打包失败，看上面的日志（中间文件在 build\exe-work）' }
+$outDir = Join-Path $dist '冬墨'
+$exeIn = Join-Path $outDir '冬墨.exe'
+if (-not (Test-Path $exeIn)) { throw '打包失败，看上面的日志（中间文件在 build\exe-work）' }
 
-$target = Join-Path $out '冬墨.exe'
-if (Test-Path $target) { Remove-Item $target -Force }
-Copy-Item $exe $target -Force
+# 页面文件放到 exe 旁边（不打进包里）
+$webOut = Join-Path $outDir 'web'
+if (Test-Path $webOut) { Remove-Item $webOut -Recurse -Force }
+Copy-Item (Join-Path $proj 'web') $webOut -Recurse -Force
 
-$mb = [Math]::Round((Get-Item $target).Length / 1MB, 1)
+$targetDir = Join-Path $out '冬墨'
+# 冬墨开着的时候目录删不掉，新旧文件会混在一起（体积翻倍、行为诡异）
+if (Get-Process -Name '冬墨' -ErrorAction SilentlyContinue) {
+  throw '冬墨正在运行，先关掉再打包'
+}
+if (Test-Path $targetDir) { Remove-Item $targetDir -Recurse -Force }
+Copy-Item $outDir $targetDir -Recurse -Force
+
+# 老的单文件 exe 和新目录同名，留着会打架
+$oldExe = Join-Path $out '冬墨.exe'
+if (Test-Path $oldExe) { Remove-Item $oldExe -Force }
+
+# 桌面快捷方式改到新位置
+$lnk = Join-Path ([Environment]::GetFolderPath('Desktop')) '冬墨.lnk'
+if (Test-Path $lnk) {
+  $sh = New-Object -ComObject WScript.Shell
+  $s = $sh.CreateShortcut($lnk)
+  $s.TargetPath = Join-Path $targetDir '冬墨.exe'
+  $s.WorkingDirectory = $targetDir
+  $s.Save()
+  Write-Host "快捷方式已指向 $targetDir\冬墨.exe"
+}
+
+$mb = [Math]::Round(((Get-ChildItem $targetDir -Recurse -File | Measure-Object Length -Sum).Sum) / 1MB, 1)
 Write-Host ''
-Write-Host "exe：$target（$mb MB，单文件）"
+Write-Host "程序目录：$targetDir（$mb MB，onedir）"

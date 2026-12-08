@@ -294,16 +294,16 @@
     render();
   }
 
-  function removePlan(id) {    var list = plans();
+  function removePlan(id) {
+    var list = plans();
     var idx = -1;
     for (var i = 0; i < list.length; i++) if (list[i].id === id) { idx = i; break; }
     if (idx < 0) return;
-    var removed = list.splice(idx, 1)[0];
-    DM.store.save('plans');
+    var removed = DM.store.removeById('plans', id);
+    if (!removed) return;
     render();
     DM.ui.undo('已删除「' + removed.text + '」', function () {
-      plans().splice(idx, 0, removed);
-      DM.store.save('plans');
+      DM.store.restoreById('plans', removed, idx);
       render();
     });
   }

@@ -437,14 +437,13 @@
         var idx = -1;
         var list = courses();
         for (var i = 0; i < list.length; i++) if (list[i].id === c.id) { idx = i; break; }
-        if (idx < 0) return;
-        var removed = list.splice(idx, 1)[0];
-        DM.store.save('courses');
+        // 走 store 的删除：会留下删除记录，云端和另一台设备也会跟着删
+        var removed = DM.store.removeById('courses', c.id);
+        if (!removed) return;
         DM.ui.closeDrawer();
         render();
         DM.ui.undo('已删除《' + removed.name + '》', function () {
-          courses().splice(idx, 0, removed);
-          DM.store.save('courses');
+          DM.store.restoreById('courses', removed, idx);
           render();
         });
       }

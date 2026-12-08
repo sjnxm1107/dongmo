@@ -999,8 +999,9 @@ a { color: inherit; text-decoration: none; }
 .fit-card__body { padding: 8px 16px 12px; }
 .fit-card__foot { padding: 10px 16px 14px; display: flex; justify-content: flex-end; gap: 8px; border-top: 1px solid var(--line); }
 
-.ex { display: flex; align-items: center; gap: 10px; padding: 10px 2px; border-bottom: 1px solid var(--line); }
+.ex { display: flex; align-items: center; gap: 10px; padding: 10px 2px; border-bottom: 1px solid var(--line); cursor: pointer; }
 .ex:last-of-type { border-bottom: 0; }
+#exfield.is-muted { opacity: .45; }
 .ex__check {
   width: 28px; height: 28px; display: grid; place-items: center;
   border: 0; background: none; color: var(--muted); cursor: pointer; border-radius: 8px;
@@ -1012,6 +1013,7 @@ a { color: inherit; text-decoration: none; }
 .ex__weight {
   width: 78px; padding: 5px 8px; border: 1px solid var(--line-strong);
   border-radius: var(--r-xs); background: var(--bg); text-align: right;
+  cursor: text;
 }
 
 .pday { display: flex; align-items: center; gap: 12px; padding: 11px 2px; border-bottom: 1px solid var(--line); }
@@ -1524,6 +1526,33 @@ a { color: inherit; text-decoration: none; }
 }
 .home-grid .card { min-height: 300px; }
 
+/* DeepSeek 谷峰期小条 */
+.pricebar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 0 0 14px;
+  padding: 8px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--bg-soft);
+  font-family: inherit;
+  font-size: 12.5px;
+  color: var(--muted);
+  text-align: left;
+  width: 100%;
+  cursor: pointer;
+}
+.pricebar:hover { border-color: var(--line-strong); }
+.pricebar b { color: var(--fg); font-weight: 500; }
+.pricebar__dot {
+  width: 7px; height: 7px; border-radius: 50%;
+  background: var(--ok); flex: 0 0 auto;
+}
+.pricebar.is-peak .pricebar__dot { background: var(--warn); }
+.pricebar__note { margin-left: auto; text-align: right; }
+
 /* 底部 2:1 */
 .home-bottom {
   display: grid;
@@ -1692,16 +1721,19 @@ a { color: inherit; text-decoration: none; }
   /* 外层两个容器拆掉，六张卡直接参与页面的两列网格 */
   .page[data-page="home"].is-active {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    /* minmax(0, 1fr)：列宽不能被卡片内容撑开，否则整页横向溢出 */
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     align-items: stretch;
     gap: 12px;
     padding: 12px 12px 26px;
   }
   .home-top, .home-grid, .home-bottom { display: contents; }
 
+  /* 谷峰条横跨两列 */
+  .pricebar { grid-column: 1 / -1; }
+
   /* 第一行：左日期、右方图位（以后换图只改页面里的 src） */
-  .hdate { grid-column: 1; }
-  .hbrand {
+  .hdate { grid-column: 1; }  .hbrand {
     display: flex;
     grid-column: 2;
     align-items: center;
@@ -1738,6 +1770,13 @@ a { color: inherit; text-decoration: none; }
 
   .home-grid .card,
   .home-bottom .card { min-height: 0; height: auto; }
+
+  /* 半宽卡片里「时间 + 课名 + 状态」挤不下，课名会被挤成一字一行。
+     状态挪到时间右边，课名独占下一行。 */
+  .crow { flex-wrap: wrap; row-gap: 2px; }
+  .crow__time { order: 1; }
+  .crow > .tag { order: 2; margin-left: auto; }
+  .crow__main { order: 3; flex: 1 1 100%; }
 
   /* 顺序：计划 | 课程 ／ 考试 | 拾念 ／ 训练 | 体重（拾念往上提，方便随手记） */
   .home-grid .card:nth-child(1) { order: 1; }   /* 我的计划 */

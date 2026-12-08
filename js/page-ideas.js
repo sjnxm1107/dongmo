@@ -92,17 +92,17 @@
     }
   }
 
-  function removeIdea(id) {    var list = ideas();
+  function removeIdea(id) {
+    var list = ideas();
     var idx = -1;
     for (var i = 0; i < list.length; i++) if (list[i].id === id) { idx = i; break; }
     if (idx < 0) return;
 
-    var removed = list.splice(idx, 1)[0];
-    DM.store.save('ideas');
+    var removed = DM.store.removeById('ideas', id);
+    if (!removed) return;
     render();
     DM.ui.undo('已删掉一条', function () {
-      ideas().splice(idx, 0, removed);
-      DM.store.save('ideas');
+      DM.store.restoreById('ideas', removed, idx);
       render();
     });
   }
