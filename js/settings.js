@@ -7,7 +7,7 @@
   var U = DM.util;
   var icon = function (n) { return DM.ui.icon(n); };
 
-  var VERSION = '1.21.1';
+  var VERSION = '1.21.2';
 
   /** 1.18.0 → 11800000，和发版脚本、APK 的 versionCode 必须是同一个公式 */
   function versionCode(v) {

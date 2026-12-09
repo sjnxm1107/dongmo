@@ -68,15 +68,15 @@
       '<div class="trainmask__body">' +
       '<div class="trainmask__name js-name"></div>' +
       '<div class="trainmask__ringwrap">' +
-      '<svg class="ring" viewBox="0 0 260 260" aria-hidden="true">' +
-      '<circle class="ring__track" cx="130" cy="130" r="112"></circle>' +
-      '<circle class="ring__bar ring__bar--act js-ring-act" cx="130" cy="130" r="112"></circle>' +
-      '<circle class="ring__track" cx="130" cy="130" r="92"></circle>' +
-      '<circle class="ring__bar ring__bar--set js-ring-set" cx="130" cy="130" r="92"></circle>' +
+      '<svg class="tring" viewBox="0 0 260 260" aria-hidden="true">' +
+      '<circle class="tring__track" cx="130" cy="130" r="112"></circle>' +
+      '<circle class="tring__bar tring__bar--act js-ring-act" cx="130" cy="130" r="112"></circle>' +
+      '<circle class="tring__track" cx="130" cy="130" r="92"></circle>' +
+      '<circle class="tring__bar tring__bar--set js-ring-set" cx="130" cy="130" r="92"></circle>' +
       '</svg>' +
-      '<div class="ring__mid">' +
-      '<span class="ring__num js-num">5</span>' +
-      '<span class="ring__sub js-sub">准备</span>' +
+      '<div class="tring__mid">' +
+      '<span class="tring__num js-num">5</span>' +
+      '<span class="tring__sub js-sub">准备</span>' +
       '</div>' +
       '</div>' +
       '<div class="trainmask__idx js-idx"></div>' +
