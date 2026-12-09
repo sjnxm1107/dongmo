@@ -10,7 +10,9 @@
 
   var mask = null;
   var st = null;     // 当前训练状态
-  var timer = null;
+  var timer = null;      // work / 倒数主循环
+  var restTimer = null;  // 休息倒计时（不能和播报共用一个句柄）
+  var seqTimer = null;   // 播报队列
 
   var ORD = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十',
     '十一', '十二', '十三', '十四', '十五'];
@@ -267,7 +269,7 @@
       timer = setTimeout(countUp, 900);
       return;
     }
-    timer = setTimeout(tickRest, 200);
+    restTimer = setTimeout(tickRest, 200);
   }
 
   function countUp() {
@@ -342,7 +344,7 @@
   function run(seq, i, done) {
     if (!st || st.paused) return;
     if (i >= seq.length) { done(); return; }
-    timer = setTimeout(function () {
+    seqTimer = setTimeout(function () {
       if (!st || st.paused) return;
       if (seq[i].num) { st.count = seq[i].num; draw(); }
       if (DM.voice) DM.voice.speak(seq[i].text, { rate: 1.1 });
@@ -368,8 +370,9 @@
     st.paused = !st.paused;
 
     if (st.paused) {
-      clearTimeout(timer);
-      timer = null;
+      clearTimeout(timer); timer = null;
+      clearTimeout(restTimer); restTimer = null;
+      clearTimeout(seqTimer); seqTimer = null;
       // 休息是按绝对时间算的，暂停得先把剩余时间扣下来，否则一按就归零
       if (st.phase === 'rest' && st.restEnd) {
         st.restLeftMs = Math.max(0, st.restEnd - Date.now());
@@ -432,8 +435,9 @@
   }
 
   function close() {
-    clearTimeout(timer);
-    timer = null;
+    clearTimeout(timer); timer = null;
+    clearTimeout(restTimer); restTimer = null;
+    clearTimeout(seqTimer); seqTimer = null;
     if (DM.voice) DM.voice.stop();
     if (mask) {
       mask.classList.remove('is-on');
