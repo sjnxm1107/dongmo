@@ -149,8 +149,9 @@
     } else if (st.phase === 'done') {
       actPct = 1; setPct = 1;
     } else {
-      actPct = (st.count - 1) / total;
-      setPct = ((st.count - 1) % reps) / reps;
+      // 跟着屏幕上的数字走：念到第 5 下，两条环都走到第 5 下
+      actPct = st.count / total;
+      setPct = (((st.count - 1) % reps) + 1) / reps;
     }
 
     var planPct = (st.doneCount + (st.phase === 'work' ? st.count - 1 : 0)) /
@@ -182,6 +183,7 @@
 
   function startExercise() {
     if (!st) return;
+    if (root.console) console.log('[train] startExercise idx=' + st.idx);
     var e = st.exercises[st.idx];
     if (!e) { finish(); return; }
 
@@ -192,18 +194,28 @@
 
     var canRead = !!(DM.voice && DM.voice.canReadAny());
     var seq = [];
-    seq.push({ text: '第' + (ORD[st.idx] || (st.idx + 1)) + '个动作', gap: 900 });
-    if (DM.voice && DM.voice.hasWord(e.name)) seq.push({ text: e.name, gap: 1300 });
-    seq.push({ text: '五秒后开始', gap: 1000 });
-    for (var i = 5; i >= 1; i--) seq.push({ text: cnNum(i), gap: 1000, num: i });
-    seq.push({ text: '开始', gap: 700 });
+    seq.push({ text: '第' + (ORD[st.idx] || (st.idx + 1)) + '个动作', gap: 200 });
+    if (DM.voice && DM.voice.hasWord(e.name)) seq.push({ text: e.name, gap: 200 });
+    seq.push({ text: '五秒后开始', gap: 200 });
 
-    run(seq, 0, function () {
+    run(seq, 0, function () { startCountdown(5); });
+  }
+
+  /** 五秒倒数：屏幕和语音同一个数，每秒一个 */
+  function startCountdown(n) {
+    if (!st || st.paused) return;
+    if (n <= 0) {
       st.phase = 'work';
       st.count = 1;
       draw();
-      countUp();
-    });
+      if (DM.voice) DM.voice.speak('开始', { rate: 1.05 });
+      timer = setTimeout(countUp, 800);
+      return;
+    }
+    st.count = n;
+    draw();
+    if (DM.voice) DM.voice.speak(cnNum(n), { rate: 1.05 });
+    timer = setTimeout(function () { startCountdown(n - 1); }, 1000);
   }
 
   function restSeconds() {
@@ -217,6 +229,7 @@
   /** 一组做完：报「第 X 组完成，现在休息」，按真实时间倒计时，到 0 开下一组 */
   function rest() {
     if (!st || st.paused) return;
+    if (root.console) console.log('[train] rest setDone=' + st.setDone);
     st.phase = 'rest';
     st.restTotal = restSeconds();
     st.restEnd = Date.now() + st.restTotal * 1000;
@@ -227,8 +240,9 @@
     var seq = [];
     seq.push({ text: '第', gap: 200 });
     seq.push({ text: cnNum(st.setDone), gap: 200 });
-    seq.push({ text: '组完成，现在休息', gap: 300 });
-    run(seq, 0, function () { tickRest(); });
+    seq.push({ text: '组完成，现在休息', gap: 200 });
+    run(seq, 0, function () { });
+    tickRest();
   }
 
   function tickRest() {
@@ -258,6 +272,7 @@
 
   function countUp() {
     if (!st || st.paused) return;
+    if (root.console) console.log('[train] countUp', st.count, st.phase);
     var e = st.exercises[st.idx];
     var sets = Math.max(1, Number(e.sets) || 3);
     var reps = parseInt(e.reps, 10) || 10;
@@ -281,29 +296,40 @@
     var cur = st.count;
     st.count++;
 
-    // 刚做完一整组、后面还有组：进休息
-    if (cur % reps === 0 && cur < total) {
-      st.setDone = cur / reps;
-      timer = setTimeout(rest, nextWait(cnNum(cur), per));
-      return;
+    // 刚做完一整组：还有下一组才休息，最后一组直接算这个动作完成
+    // 按「组内第几下」判断，不能看总次数能不能被 reps 整除
+    // （第二组 count 又从 1 开始，总数整除会在每组都命中一次）
+    if (((cur - 1) % reps) === (reps - 1)) {
+      var nextSet = (st.setDone || 0) + 1;
+      if (nextSet < sets) {
+        st.setDone = nextSet;
+        timer = setTimeout(rest, nextWait(cnNum(cur), per));
+        return;
+      }
     }
     timer = setTimeout(countUp, nextWait(cnNum(cur), per));
   }
 
-  /** 下一步等多久：至少等这段音频播完，再按用户节奏留空 */
-  function nextWait(text, per) {
+  /** 一句话大约播多久：TTS 按字数，内置音频按文件时长 */
+  function vLen(text) {
     var len = 1.2;
-    try { if (DM.voice && DM.voice.lenOf) len = DM.voice.lenOf(text); } catch (e) { /* 用默认 */ }
-    var byVoice = Math.round(len * 1000) + 120;
+    try {
+      if (DM.voice && DM.voice.estLen) len = DM.voice.estLen(text);
+      else if (DM.voice && DM.voice.lenOf) len = DM.voice.lenOf(text);
+    } catch (e) { /* 用默认 */ }
+    return len;
+  }
+
+  /** 下一步等多久：至少等这段播完，再按用户节奏留空 */
+  function nextWait(text, per) {
+    var byVoice = Math.round(vLen(text) * 1000) + 120;
     var byUser = Math.max(1, per) * 1000;
     return Math.max(byVoice, byUser);
   }
 
   /** 一步播完大概要多久：音频实际长度 + 一点停顿 */
   function stepWait(step) {
-    var len = 1.2;
-    try { if (DM.voice && DM.voice.lenOf) len = DM.voice.lenOf(step.text); } catch (e) { /* 用默认 */ }
-    return Math.max(260, Math.round(len * 1000) + (step.gap || 200));
+    return Math.max(260, Math.round(vLen(step.text) * 1000) + (step.gap || 200));
   }
 
   function settingsGap() {
@@ -363,12 +389,16 @@
       // 动作已经练完，接着往下走
       timer = setTimeout(function () { nextExercise(false); }, 700);
     } else {
-      // 准备阶段暂停过：跳过剩下的倒数，直接开始这一组
-      st.phase = 'work';
-      st.count = 1;
-      draw();
-      if (DM.voice) DM.voice.playWord('开始');
-      timer = setTimeout(countUp, 900);
+      // 准备阶段暂停过：从当前这个数接着倒数
+      if (st.phase === 'intro') {
+        startCountdown(st.count || 5);
+      } else {
+        st.phase = 'work';
+        st.count = 1;
+        draw();
+        if (DM.voice) DM.voice.speak('开始', { rate: 1.05 });
+        timer = setTimeout(countUp, 900);
+      }
     }
     draw();
   }
@@ -468,6 +498,7 @@
     start: start,
     finish: finish,
     close: close,
-    isOpen: function () { return !!st; }
+    isOpen: function () { return !!st; },
+    _st: function () { return st; }
   };
 })(window);

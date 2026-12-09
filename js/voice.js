@@ -76,6 +76,25 @@
     return '';
   }
 
+  /** 现在实际走哪条播报通道：tts / web / audio */
+  function path() {
+    var b = bridge();
+    if (b) {
+      try { if (typeof b.available !== 'function' || b.available()) return 'tts'; } catch (e) { /* 往下走 */ }
+    }
+    if (hasWeb()) return 'web';
+    return 'audio';
+  }
+
+  /** 这句话大约播多久（秒）：TTS 按字数估，内置音频按文件时长 */
+  function estLen(text) {
+    var s = String(text == null ? '' : text);
+    var p = path();
+    if (p === 'tts') return Math.max(0.25, s.length * 0.24);
+    if (p === 'web') return Math.max(0.25, s.length * 0.22);
+    return lenOf(s);
+  }
+
   /** 这个词的音频有多长（秒）；没有就按 1.2 估 */
   function lenOf(text) {
     var f = map()[String(text == null ? '' : text).trim()];
@@ -175,6 +194,8 @@
     playWord: playWord,
     hasWord: hasWord,
     lenOf: lenOf,
+    path: path,
+    estLen: estLen,
     stop: stop,
     hasNative: function () { return !!bridge(); }
   };
